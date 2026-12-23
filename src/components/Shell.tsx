@@ -40,6 +40,10 @@ const AuditPage = lazy(() => import('../pages/Audit').then((m) => ({ default: m.
 const CompaniesPage = lazy(() => import('../pages/Companies').then((m) => ({ default: m.CompaniesPage })))
 const ControlledDrugsPage = lazy(() => import('../pages/ControlledDrugs').then((m) => ({ default: m.ControlledDrugsPage })))
 const CustomersPage = lazy(() => import('../pages/Customers').then((m) => ({ default: m.CustomersPage })))
+const FamilyHealthcarePage = lazy(() => import('../pages/FamilyHealthcare').then((m) => ({ default: m.FamilyHealthcarePage })))
+const MedicineCabinetAdminPage = lazy(() => import('../pages/MedicineCabinetAdmin').then((m) => ({ default: m.MedicineCabinetAdminPage })))
+const MedSubscriptionsPage = lazy(() => import('../pages/MedSubscriptions').then((m) => ({ default: m.MedSubscriptionsPage })))
+const ErpSubscriptionsPage = lazy(() => import('../pages/ErpSubscriptions').then((m) => ({ default: m.ErpSubscriptionsPage })))
 const DoctorCRMPage = lazy(() => import('../pages/DoctorCRM').then((m) => ({ default: m.DoctorCRMPage })))
 const ExpiryReportsPage = lazy(() => import('../pages/ExpiryReports').then((m) => ({ default: m.ExpiryReportsPage })))
 const AccountingHubPage = lazy(() => import('../pages/FinanceHub').then((m) => ({ default: m.AccountingHubPage })))
@@ -86,6 +90,10 @@ const PAGES: Record<PageId, ComponentType> = {
   purchasing: PurchasingPage,
   prescriptions: PrescriptionsPage,
   customers: CustomersPage,
+  family: FamilyHealthcarePage,
+  cabinet: MedicineCabinetAdminPage,
+  'med-subs': MedSubscriptionsPage,
+  'erp-subs': ErpSubscriptionsPage,
   pharmacies: PharmaciesPage,
   riders: RidersPage,
   'rider-duty': RiderDutyPage,
@@ -240,7 +248,7 @@ export function Shell() {
   const inStore = Boolean(activeStoreId && activeStore)
   const isSuperAdmin = !isStorePortal && snapshot?.admin.roleKey === 'ADMIN'
   const canSwitchBranches = isSuperAdmin || (snapshot?.pharmacies.length ?? 0) > 1
-  const SUPER_ADMIN_ONLY_PAGES = new Set<PageId>([
+  const SUPER_ADMIN_ONLY_PAGES = new Set<PageId>(['erp-subs', 'med-subs', 'cabinet', 'family', 
     'pharmacies',
     'companies',
     'accounting-hub',
@@ -669,6 +677,32 @@ export function Shell() {
             </button>
           ) : null}
 
+          {isSuperAdmin ? (
+            <button
+              type="button"
+              className={`erp-nav-top ${viewMode === 'page' && page === 'family' ? 'active' : ''}`}
+              onClick={() => navigateToPage('family', 'family')}
+            >
+              <LayoutDashboard size={16} />
+              <span>Family Healthcare</span>
+            </button>
+          ) : null}
+
+          {isSuperAdmin ? (
+            <button type="button" className={`erp-nav-top ${viewMode === 'page' && page === 'cabinet' ? 'active' : ''}`} onClick={() => navigateToPage('cabinet', 'cabinet')}>
+              <Pill size={16} />
+              <span>Medicine Cabinet</span>
+            </button>
+          ) : null}
+
+          {isSuperAdmin ? (
+            <button type="button" className={`erp-nav-top ${viewMode === 'page' && page === 'med-subs' ? 'active' : ''}`} onClick={() => navigateToPage('med-subs', 'med-subs')}>
+              <RefreshCw size={16} />
+              <span>Subscriptions</span>
+            </button>
+          ) : null}
+
+          {isSuperAdmin ? (<button type="button" className={`erp-nav-top ${viewMode === 'page' && page === 'erp-subs' ? 'active' : ''}`} onClick={() => navigateToPage('erp-subs', 'erp-subs')}><CreditCard size={16} /><span>ERP Plans</span></button>) : null}
           <div className="erp-nav-divider" />
 
           {/* Expandable parent groups & nested submenus */}

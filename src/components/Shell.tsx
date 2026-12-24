@@ -159,15 +159,29 @@ class PageErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine
+      const moduleLoadFailed = /dynamically imported module|loading chunk|chunkloaderror/i.test(
+        this.state.message,
+      )
+      const title = offline
+        ? 'Page Unavailable Offline'
+        : moduleLoadFailed
+          ? 'Page Module Failed to Load'
+          : 'Page Could Not Be Displayed'
+      const detail = offline
+        ? 'This module could not be loaded while offline. Reconnect and retry, or return to a cached module.'
+        : moduleLoadFailed
+          ? 'The page code could not be fetched. Check that the Admin development server is running, then reload this page.'
+          : this.state.message
+
       return (
         <div className="card">
-          <h2>Page Unavailable Offline</h2>
-          <p className="sub">
-            {!navigator.onLine
-              ? 'This module bundle was not opened while online. Reconnect to load it, or return to a cached module.'
-              : this.state.message}
-          </p>
+          <h2>{title}</h2>
+          <p className="sub">{detail}</p>
           <div className="btn-row mt">
+            <button type="button" className="btn-soft" onClick={() => window.location.reload()}>
+              Reload page
+            </button>
             <button type="button" className="btn" onClick={this.props.onReturnOverview}>
               Return to Overview
             </button>

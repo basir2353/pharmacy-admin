@@ -248,6 +248,7 @@ export interface AdminOrderItem {
 
 export interface AdminOrder {
   id: string
+  checkoutGroupId?: string | null
   customerId: string
   customerName: string
   customerEmail?: string
@@ -277,6 +278,15 @@ export interface AdminOrder {
   codCollectedAmount?: number | null
   codCollectedAt?: string | null
   codCollectionNote?: string
+  pickupVerification?: {
+    verified: boolean
+    verifiedAt: string | null
+    quantityVerified: boolean
+    packageCondition: string | null
+    packageCode: string | null
+    rejectedAt: string | null
+    rejectionReason: string
+  }
   deliveryVerification?: {
     otpRequired?: boolean
     otpVerified?: boolean

@@ -55,7 +55,7 @@ function nextActions(order: AdminOrder): { label: string; status: OrderStatus }[
             { label: 'Cancel order', status: 'cancelled' },
           ]
         : [
-            { label: 'Send with rider', status: 'out_for_delivery' },
+            ...(order.pickupVerification?.verified ? [{ label: 'Send with rider', status: 'out_for_delivery' as const }] : []),
             { label: 'Cancel order', status: 'cancelled' },
           ]
     case 'ready_for_pickup':
@@ -75,6 +75,14 @@ type RiderOption = {
   vehicle?: string
 }
 
+type ParcelHistory = {
+  state: string
+  currentRider: { name: string } | null
+  events: Array<{ id: string; kind: string; reason: string; createdAt: string }>
+  handovers: Array<{ id: string; status: string; reason: string; fromRider: { name: string }; toRider: { name: string };
+    fromConfirmedAt: string | null; toConfirmedAt: string | null }>
+}
+
 function isCodOrder(order: AdminOrder) {
   const label = String(order.paymentLabel ?? '').trim().toLowerCase()
   return label === 'cash on delivery' || label === 'cod' || label === 'cash'
@@ -91,6 +99,8 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
   const { updateOrderStatus, assignOrderRider, notify } = useDashboard()
   const actions = order ? nextActions(order) : []
   const [riders, setRiders] = useState<RiderOption[]>([])
+  const [parcel, setParcel] = useState<ParcelHistory | null>(null)
+  const [parcelError, setParcelError] = useState('')
   const [selectedRiderId, setSelectedRiderId] = useState('')
   const [assigning, setAssigning] = useState(false)
   const [proofs, setProofs] = useState<DeliveryProofRow[]>([])
@@ -106,7 +116,7 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
     setRiders([])
     if (!order?.pharmacyId || !canAssignOrReassignRider(order)) return
     let cancelled = false
-    void apiFetch(`/admin/riders?storeId=${encodeURIComponent(order.pharmacyId)}`)
+    void apiFetch(`/admin/orders/${encodeURIComponent(order.id)}/available-riders`)
       .then((payload) => {
         if (cancelled) return
         const list = ((payload as { riders?: RiderOption[] }).riders || []).filter(
@@ -115,12 +125,23 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
         setRiders(list)
       })
       .catch(() => {
-        if (!cancelled) notify('Could not load riders for this pharmacy')
+        if (!cancelled) notify('Could not load available riders')
       })
     return () => {
       cancelled = true
     }
   }, [order?.id, order?.pharmacyId, order?.status, order?.deliveryType, order?.riderId, notify])
+
+  useEffect(() => {
+    setParcel(null)
+    setParcelError('')
+    if (!order?.id || isPickupOrder(order)) return
+    let cancelled = false
+    void apiFetch(`/admin/orders/${encodeURIComponent(order.id)}/parcel-custody`)
+      .then((payload) => { if (!cancelled) setParcel((payload as { parcel: ParcelHistory | null }).parcel) })
+      .catch(() => { if (!cancelled) setParcelError('Parcel history could not be loaded.') })
+    return () => { cancelled = true }
+  }, [order?.id, order?.status, order?.riderId])
 
   useEffect(() => {
     setProofs([])
@@ -249,6 +270,7 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
               {order.customerPhone ? <div className="profile-stat"><span>Phone</span><b>{order.customerPhone}</b></div> : null}
               <div className="profile-stat"><span>Channel</span><b>{order.channel}</b></div>
               <div className="profile-stat"><span>Pharmacy</span><b>{order.pharmacyName}</b></div>
+              {order.checkoutGroupId ? <div className="profile-stat"><span>Marketplace group</span><b>{order.checkoutGroupId}</b></div> : null}
               <div className="profile-stat">
                 <span>Delivery</span>
                 <b>
@@ -260,6 +282,17 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
                 <span>Rider</span>
                 <b>{order.riderName || (isPickupOrder(order) ? 'N/A (pickup)' : 'Unassigned')}</b>
               </div>
+              {!isPickupOrder(order) ? (
+                <>
+                  <div className="profile-stat"><span>Pharmacy pickup</span><b>{order.pickupVerification?.rejectedAt
+                    ? `Rejected · ${order.pickupVerification.rejectionReason || 'No reason recorded'}`
+                    : order.pickupVerification?.verified
+                      ? `Verified${order.pickupVerification.verifiedAt ? ` · ${formatWhen(order.pickupVerification.verifiedAt)}` : ''}`
+                      : 'Awaiting verification'}</b></div>
+                  <div className="profile-stat"><span>Pickup quantities</span><b>{order.pickupVerification?.quantityVerified ? 'Verified' : 'Not verified'}</b></div>
+                  <div className="profile-stat"><span>Package condition</span><b>{order.pickupVerification?.packageCondition || 'Not recorded'}</b></div>
+                </>
+              ) : null}
               <div className="profile-stat">
                 <span>Payment</span>
                 <b>
@@ -347,7 +380,8 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
                   }}
                 >
                   {orderFlowStatuses(order)
-                    .filter((st) => !(st === 'delivered' && isDeliveryOtpBlocked(order)))
+                    .filter((st) => !(st === 'delivered' && isDeliveryOtpBlocked(order)) &&
+                      !(!isPickupOrder(order) && (st === 'out_for_delivery' || st === 'delivered') && !order.pickupVerification?.verified))
                     .map((status) => (
                       <option key={status} value={status}>{orderLabel(status)}</option>
                     ))}
@@ -580,6 +614,23 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
             </div>
           </div>
 
+          {parcel || parcelError ? (
+            <section>
+              <h4 className="detail-section">Parcel custody</h4>
+              {parcelError ? <p>{parcelError}</p> : null}
+              {parcel ? <>
+                <p>{parcel.state.replace(/_/g, ' ')} · {parcel.currentRider?.name || 'No current rider'}</p>
+                {parcel.events.map((event) => <p key={event.id}>
+                  {event.kind.replace(/_/g, ' ')} · {formatWhen(event.createdAt)} {event.reason}
+                </p>)}
+                {parcel.handovers.map((transfer) => <p key={transfer.id}>
+                  {transfer.fromRider.name} → {transfer.toRider.name} · {transfer.status} · {transfer.reason}
+                  {' · '}Sender {transfer.fromConfirmedAt ? formatWhen(transfer.fromConfirmedAt) : 'pending'}
+                  {' · '}Receiver {transfer.toConfirmedAt ? formatWhen(transfer.toConfirmedAt) : 'pending'}
+                </p>)}
+              </> : null}
+            </section>
+          ) : null}
           {showAssign ? (
             <div className="modal-actions" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
               <label className="search" style={{ flex: 1 }}>
@@ -621,7 +672,7 @@ export function OrderDetail({ order, onClose }: { order: AdminOrder | null; onCl
               </button>
               {riders.length === 0 ? (
                 <p className="sub" style={{ width: '100%', margin: 0 }}>
-                  No approved active riders for this pharmacy.
+                  No available network riders.
                 </p>
               ) : null}
             </div>

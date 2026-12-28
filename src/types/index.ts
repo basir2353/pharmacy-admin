@@ -1,4 +1,4 @@
-﻿/** Admin contracts. Shaped so a future API can return this snapshot to the dashboard
+/** Admin contracts. Shaped so a future API can return this snapshot to the dashboard
  * and the same entities can be reconciled with the mobile app (orders, pharmacies, reminders). */
 
 export type PageId =
@@ -6,6 +6,11 @@ export type PageId =
   | 'operations'
   | 'payouts'
   | 'loyalty'
+  | 'equivalents'
+  | 'family'
+  | 'cabinet'
+  | 'med-subs'
+  | 'erp-subs'
   | 'orders'
   | 'payments'
   | 'medicines'

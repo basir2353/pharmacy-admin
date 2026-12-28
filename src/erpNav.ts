@@ -40,6 +40,7 @@ export const ERP_SIDEBAR_GROUPS: SidebarGroup[] = [
       { id: 'sales-returns', label: 'Sales Returns', page: 'sales-returns', status: 'implemented', description: 'Partial or full order item returns with automatic inventory restock & COGS reversal.' },
       { id: 'prescriptions', label: 'Prescriptions', page: 'prescriptions', status: 'implemented', description: 'Customer prescription photo verification & pharmacist approval.' },
       { id: 'scanner-desk', label: 'Medicine Scanner Verification', page: 'scanner', status: 'implemented', description: 'Pending medicines, duplicates, uncertain scans, info reports & safety monographs.' },
+      { id: 'equivalents', label: 'Approved Alternatives', page: 'equivalents', status: 'implemented', description: 'Pharmacist-approved medicine alternatives.', ownerOnly: true },
       { id: 'reviews', label: 'Product & Store Reviews', page: 'reviews', status: 'implemented', description: 'Moderate customer product reviews, private review photos & store ratings.' },
       { id: 'refills', label: 'Refill Reminders', page: 'reminders', status: 'implemented', description: 'Automated customer medication refill reminders & care adherence.' },
       { id: 'pharmacist-chat', label: 'Pharmacist Chat', page: 'messages', status: 'implemented', description: 'Live pharmacist-customer consultation threads.' },

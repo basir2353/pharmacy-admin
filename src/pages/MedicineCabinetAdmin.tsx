@@ -20,7 +20,6 @@ const css = `
 .ax-grid>div{background:var(--soft);border-radius:12px;padding:10px 12px}.ax-grid b{display:block;overflow-wrap:anywhere}
 .ax-actions{display:flex;gap:8px;justify-content:flex-end}
 `
-const fail = (e: unknown) => (e instanceof Error ? e.message : 'Request failed')
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-')
 const today = () => new Date().toISOString().slice(0, 10)
 const isLow = (m: Med) => m.remainingQuantity <= m.lowStockThreshold

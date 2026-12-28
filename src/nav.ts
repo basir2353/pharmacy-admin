@@ -23,6 +23,7 @@ export const STORE_TOP_NAV: { id: PageId; label: string }[] = [
 ]
 
 export const PAGE_IDS: PageId[] = [
+  'equivalents',
   'overview',
   'orders',
   'payments',

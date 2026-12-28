@@ -80,7 +80,10 @@ const ShiftsPage = lazy(() => import('../pages/Shifts').then((m) => ({ default: 
 const TaxReportsPage = lazy(() => import('../pages/TaxReports').then((m) => ({ default: m.TaxReportsPage })))
 const TeamAccessPage = lazy(() => import('../pages/TeamAccess').then((m) => ({ default: m.TeamAccessPage })))
 
+const EquivalentsPage = lazy(() => import('../pages/Equivalents'))
+
 const PAGES: Record<PageId, ComponentType> = {
+  equivalents: EquivalentsPage,
   overview: OverviewPage,
   orders: OrdersPage,
   payments: PaymentsPage,

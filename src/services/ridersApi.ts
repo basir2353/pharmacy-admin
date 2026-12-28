@@ -70,6 +70,196 @@ export async function getAdminRiderDetail(id: string) {
   }>
 }
 
+export async function getRiderAnalytics(id: string, range: 'today' | 'yesterday' | 'week' | 'month' | 'lifetime' | 'custom' = 'month', from?: string, to?: string) {
+  const query = new URLSearchParams()
+  query.set('range', range)
+  if (from) query.set('from', from)
+  if (to) query.set('to', to)
+  return apiFetch(`/admin/riders/${encodeURIComponent(id)}/analytics?${query.toString()}`) as Promise<{
+    riderId: string
+    analytics: {
+      completedDeliveries: number
+      averageDeliveryTimeMinutes: number | null
+      customerRating: number | null
+      customerRatingCount: number
+      acceptanceRate: number | null
+      customerRatingStatus: 'available' | 'not_available'
+      customerRatingReason: string
+      acceptanceStatus: 'available' | 'not_available'
+      acceptanceReason: string
+      failedDeliveries: number
+      failedDeliveryRate: number | null
+      monthlyEarnings: {
+        amount: number
+        status: 'associated_delivery_fees_not_rider_payout' | 'configured_ledger_earnings'
+        netEarnings: number | null
+        pendingPayout: number | null
+        paidAmount: number | null
+        codCollectedExcluded: boolean
+        payoutNote: string
+      }
+    }
+  }>
+}
+
+export type AdminRiderReviewRow = {
+  id: string
+  orderNumber: string
+  customerName: string
+  rating: number
+  comment: string
+  status: string
+  moderationNote: string
+  createdAt: string
+}
+
+export type AdminRiderOfferRow = {
+  id: string
+  orderNumber: string
+  orderStatus: string
+  status: string
+  createdAt: string
+  expiresAt: string
+  notifiedAt: string | null
+  acceptedAt: string | null
+  rejectedAt: string | null
+  expiredAt: string | null
+  cancelledAt: string | null
+  reassignedAt: string | null
+  events: Array<{ type: string; note: string; createdAt: string }>
+}
+
+export type AdminRiderEarningEntry = {
+  id: string
+  orderId: string | null
+  source: string
+  status: string
+  currency: string
+  grossAmount: number
+  netAmount: number
+  referenceKey: string
+  note: string
+  payoutId: string | null
+  createdAt: string
+}
+
+export type AdminRiderPayoutRow = {
+  id: string
+  status: string
+  currency: string
+  amount: number
+  method: string
+  reference: string
+  note: string
+  approvedAt: string | null
+  paidAt: string | null
+  reversedAt: string | null
+  createdAt: string
+}
+
+export type AdminRiderEarningsPayload = {
+  total: number
+  page: number
+  limit: number
+  balance: {
+    pending: number
+    payable: number
+    approved: number
+    paid: number
+    reversed: number
+    payoutApproved: number
+    payoutPaid: number
+  }
+  entries: AdminRiderEarningEntry[]
+  payouts: AdminRiderPayoutRow[]
+}
+
+export type RiderPayoutConfig = {
+  enabled: boolean
+  fixedPerDelivery: number
+  percentOfDeliveryFee: number
+  configured: boolean
+}
+
+export async function getRiderReviews(id: string, page = 1, limit = 20) {
+  return apiFetch(`/admin/riders/${encodeURIComponent(id)}/reviews?page=${page}&limit=${limit}`) as Promise<{
+    total: number
+    page: number
+    limit: number
+    reviews: AdminRiderReviewRow[]
+  }>
+}
+
+export async function getRiderOffers(id: string) {
+  return apiFetch(`/admin/riders/${encodeURIComponent(id)}/offers`) as Promise<{
+    offers: AdminRiderOfferRow[]
+  }>
+}
+
+export async function getRiderEarnings(id: string, page = 1, limit = 20) {
+  return apiFetch(`/admin/riders/${encodeURIComponent(id)}/earnings?page=${page}&limit=${limit}`) as Promise<AdminRiderEarningsPayload>
+}
+
+export async function moderateRiderReview(reviewId: string, status: 'hidden' | 'removed', moderationNote: string) {
+  return apiFetch(`/admin/rider-reviews/${encodeURIComponent(reviewId)}/moderate`, {
+    method: 'POST',
+    body: JSON.stringify({ status, moderationNote }),
+  })
+}
+
+export async function approveRiderEarning(entryId: string) {
+  return apiFetch(`/admin/riders/earnings/${encodeURIComponent(entryId)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function markRiderEarningPayable(entryId: string) {
+  return apiFetch(`/admin/riders/earnings/${encodeURIComponent(entryId)}/payable`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function createRiderPayout(
+  riderId: string,
+  body: { amount: number; currency: string; method?: string; reference?: string; note?: string; entryIds: string[] },
+) {
+  return apiFetch(`/admin/riders/${encodeURIComponent(riderId)}/payouts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function approveRiderPayout(payoutId: string) {
+  return apiFetch(`/admin/riders/payouts/${encodeURIComponent(payoutId)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function confirmRiderPayout(payoutId: string, body: { method: string; reference: string }) {
+  return apiFetch(`/admin/riders/payouts/${encodeURIComponent(payoutId)}/confirm`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function getRiderPayoutConfig() {
+  return apiFetch('/admin/rider-payout-config') as Promise<{ config: RiderPayoutConfig }>
+}
+
+export async function updateRiderPayoutConfig(body: {
+  enabled: boolean
+  fixedPerDelivery: number
+  percentOfDeliveryFee: number
+}) {
+  return apiFetch('/admin/rider-payout-config', {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  }) as Promise<{ config: RiderPayoutConfig }>
+}
+
 export async function createAdminRider(input: {
   storeId: string
   name: string
@@ -120,8 +310,17 @@ export type DeliveryExceptionRow = {
   customerPhone: string
   addressLine: string
   detail: string
+  proofId?: string | null
+  lat?: number | null
+  lng?: number | null
   actor: string
   createdAt: string
+  deliveryFailedAt?: string | null
+  deliveryFailReason?: string
+  deliveryReturnInitiatedAt?: string | null
+  deliveryReturnedAt?: string | null
+  deliveryReturnCondition?: string
+  deliveryRetryCount?: number
   resolution?: {
     status: string
     reason: string
@@ -130,14 +329,99 @@ export type DeliveryExceptionRow = {
   } | null
 }
 
-export async function listDeliveryExceptions(storeId?: string) {
+export type FailedDeliveryRow = {
+  orderNumber: string
+  status: string
+  storeId: string
+  riderId: string | null
+  riderName: string
+  customerName: string
+  customerPhone: string
+  addressLine: string
+  deliveryFailedAt: string | null
+  deliveryFailReason: string
+  deliveryReturnInitiatedAt: string | null
+  deliveryReturnInitiatedByRiderId?: string | null
+  deliveryReturnNote: string
+  deliveryReturnedAt: string | null
+  deliveryReturnCondition: string
+  deliveryRetryCount: number
+  lastDeliveryRetryAt: string | null
+  items: Array<{ id: string; name: string; quantity: number; requiresBatch: boolean }>
+  proofs: Array<{
+    id: string
+    kind: string
+    lat: number | null
+    lng: number | null
+    note: string
+    createdAt: string
+  }>
+}
+
+export async function listDeliveryIssues(storeId?: string) {
   const query = new URLSearchParams()
   if (storeId) query.set('storeId', storeId)
   const qs = query.toString()
   const payload = (await apiFetch(
     `/admin/delivery-exceptions${qs ? `?${qs}` : ''}`,
-  )) as { exceptions: DeliveryExceptionRow[] }
-  return payload.exceptions ?? []
+  )) as {
+    exceptions?: DeliveryExceptionRow[]
+    failedDeliveries?: FailedDeliveryRow[]
+  }
+  return {
+    exceptions: payload.exceptions ?? [],
+    failedDeliveries: payload.failedDeliveries ?? [],
+  }
+}
+
+export async function listDeliveryExceptions(storeId?: string) {
+  const issues = await listDeliveryIssues(storeId)
+  return issues.exceptions
+}
+
+export async function confirmReturnReceipt(
+  orderNumber: string,
+  body: {
+    condition: 'intact' | 'damaged' | 'partial'
+    restock: boolean
+    note?: string
+    items?: Array<{ orderItemId: string; quantity: number; batchNumber?: string }>
+  },
+) {
+  return apiFetch(`/admin/orders/${encodeURIComponent(orderNumber)}/confirm-return`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }) as Promise<{
+    ok: boolean
+    orderNumber: string
+    status: string
+    condition: string
+    restocked: boolean
+    restockedUnits: number
+    deliveryReturnedAt: string
+  }>
+}
+
+export async function retryFailedDelivery(
+  orderNumber: string,
+  body: {
+    targetStatus: 'preparing' | 'out_for_delivery'
+    riderId?: string
+    note: string
+  },
+) {
+  return apiFetch(`/admin/orders/${encodeURIComponent(orderNumber)}/retry-delivery`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }) as Promise<{
+    ok: boolean
+    orderNumber: string
+    status: string
+    riderId: string | null
+    riderName: string | null
+    attemptNumber: number
+    retriedAt: string
+  }>
 }
 
 export async function acknowledgeDeliveryException(
@@ -207,4 +491,84 @@ export async function reconcileCodSubmission(
     method: 'POST',
     body: JSON.stringify(input),
   }) as Promise<{ reconciliation: Record<string, unknown> }>
+}
+
+export type CodDailySettlementAdminRow = {
+  id: string
+  reference: string
+  riderId: string
+  riderName: string
+  storeId: string
+  storeName: string
+  settlementDate: string
+  expectedCod: number
+  collectedCod: number
+  submittedCash: number
+  reconciledCash: number
+  remainingCash: number
+  discrepancyTotal: number
+  orderCount: number
+  status: string
+  note: string
+  reviewNote: string
+  reviewedByName: string | null
+  reviewedAt: string | null
+  createdAt: string
+}
+
+export type CodDiscrepancyAdminRow = {
+  id: string
+  reference: string
+  riderId: string
+  riderName: string
+  storeId: string
+  storeName: string
+  orderNumber: string
+  submissionReference: string | null
+  category: string
+  expectedAmount: number | null
+  actualAmount: number | null
+  explanation: string
+  hasEvidence: boolean
+  status: string
+  adminNote: string
+  reviewedByName: string | null
+  reviewedAt: string | null
+  createdAt: string
+}
+
+export async function listCodSettlements(storeId?: string) {
+  const qs = storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''
+  const payload = (await apiFetch(`/admin/cod/settlements${qs}`)) as {
+    settlements: CodDailySettlementAdminRow[]
+  }
+  return payload.settlements ?? []
+}
+
+export async function reviewCodSettlement(
+  id: string,
+  input: { action: 'approve' | 'reject'; note?: string },
+) {
+  return apiFetch(`/admin/cod/settlements/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }) as Promise<{ settlement: CodDailySettlementAdminRow }>
+}
+
+export async function listCodDiscrepancies(storeId?: string) {
+  const qs = storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''
+  const payload = (await apiFetch(`/admin/cod/discrepancies${qs}`)) as {
+    discrepancies: CodDiscrepancyAdminRow[]
+  }
+  return payload.discrepancies ?? []
+}
+
+export async function reviewCodDiscrepancy(
+  id: string,
+  input: { status: 'reviewed' | 'resolved' | 'rejected'; adminNote: string },
+) {
+  return apiFetch(`/admin/cod/discrepancies/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }) as Promise<{ discrepancy: CodDiscrepancyAdminRow }>
 }

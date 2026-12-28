@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Bike,
@@ -31,16 +31,42 @@ import { formatWhen, money, orderLabel } from '../lib/format'
 import { hashQuery } from '../nav'
 import {
   approveAdminRider,
+  approveRiderEarning,
+  approveRiderPayout,
+  confirmRiderPayout,
   createAdminRider,
+  createRiderPayout,
   getAdminRiderDetail,
+  getRiderAnalytics,
+  getRiderEarnings,
+  getRiderOffers,
+  getRiderPayoutConfig,
+  getRiderReviews,
   listAdminRiders,
+  markRiderEarningPayable,
+  moderateRiderReview,
   acknowledgeDeliveryException,
+  confirmReturnReceipt,
+  listDeliveryIssues,
+  retryFailedDelivery,
+  updateRiderPayoutConfig,
+  type AdminRiderEarningEntry,
+  type AdminRiderEarningsPayload,
+  type AdminRiderOfferRow,
+  type AdminRiderReviewRow,
+  type FailedDeliveryRow,
+  type RiderPayoutConfig,
+  listCodDiscrepancies,
+  listCodSettlements,
   listCodSubmissions,
-  listDeliveryExceptions,
   patchAdminRider,
   reconcileCodSubmission,
   rejectAdminRider,
+  reviewCodDiscrepancy,
+  reviewCodSettlement,
   type AdminRider,
+  type CodDailySettlementAdminRow,
+  type CodDiscrepancyAdminRow,
   type CodSubmissionRow,
   type DeliveryExceptionRow,
   type RiderApprovalStatus,
@@ -54,7 +80,7 @@ function locationFreshnessLabel(recordedAt?: string | null, lat?: number | null,
   if (age > 2 * 60 * 1000) return { label: `Stale (${Math.round(age / 1000)}s)`, tone: 'warn' as const }
   return { label: 'Fresh', tone: 'on' as const }
 }
-import { fetchPrivateObjectUrl } from '../services/http'
+import { apiFetch, fetchPrivateObjectUrl } from '../services/http'
 import type { AdminOrder } from '../types'
 
 type HubTab = 'overview' | 'map' | 'riders' | 'assignments' | 'board' | 'cod' | 'exceptions'
@@ -86,8 +112,9 @@ export function RidersPage() {
     reload,
   } = useDashboard()
   const pharmacies = snapshot?.pharmacies ?? []
+  const isSuperAdmin = snapshot?.admin.roleKey === 'ADMIN'
   const canReconcileCod =
-    snapshot?.admin.roleKey === 'ADMIN' ||
+    isSuperAdmin ||
     snapshot?.admin.deskRole === 'OWNER' ||
     snapshot?.admin.deskRole === 'STORE_MANAGER'
   const orders = useMemo(
@@ -123,6 +150,9 @@ export function RidersPage() {
   const [busy, setBusy] = useState(false)
 
   const [selectedId, setSelectedId] = useState('')
+  const selectedIdRef = useRef(selectedId)
+  selectedIdRef.current = selectedId
+  const phase4Request = useRef(0)
   const [detailOpen, setDetailOpen] = useState(false)
   const [detailOrders, setDetailOrders] = useState<RiderOrderHistoryItem[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
@@ -150,16 +180,32 @@ export function RidersPage() {
   const [assignOrderId, setAssignOrderId] = useState('')
   const [assignRiderId, setAssignRiderId] = useState('')
   const [assignOpen, setAssignOpen] = useState(false)
-  const [storeRiders, setStoreRiders] = useState<AdminRider[]>([])
+  const [storeRiders, setStoreRiders] = useState<Array<{ id: string; name: string; activeOrderCount: number }>>([])
   const [assignBusy, setAssignBusy] = useState(false)
   const [boardFilter, setBoardFilter] = useState<DeliveryBoardColumn | 'all'>('all')
   const [codQuery, setCodQuery] = useState('')
   const [exceptions, setExceptions] = useState<DeliveryExceptionRow[]>([])
+  const [failedDeliveries, setFailedDeliveries] = useState<FailedDeliveryRow[]>([])
   const [exceptionsLoading, setExceptionsLoading] = useState(false)
   const [exceptionsError, setExceptionsError] = useState('')
   const [codSubmissions, setCodSubmissions] = useState<CodSubmissionRow[]>([])
   const [codSubmissionsLoading, setCodSubmissionsLoading] = useState(false)
   const [codSubmissionsError, setCodSubmissionsError] = useState('')
+  const [codSettlements, setCodSettlements] = useState<CodDailySettlementAdminRow[]>([])
+  const [codDiscrepancies, setCodDiscrepancies] = useState<CodDiscrepancyAdminRow[]>([])
+  const [riderAnalytics, setRiderAnalytics] = useState<Awaited<ReturnType<typeof getRiderAnalytics>>['analytics'] | null>(null)
+  const [riderAnalyticsLoading, setRiderAnalyticsLoading] = useState(false)
+  const [riderAnalyticsError, setRiderAnalyticsError] = useState('')
+  const [riderReviews, setRiderReviews] = useState<AdminRiderReviewRow[]>([])
+  const [riderOffers, setRiderOffers] = useState<AdminRiderOfferRow[]>([])
+  const [riderEarnings, setRiderEarnings] = useState<AdminRiderEarningsPayload | null>(null)
+  const [phase4Loading, setPhase4Loading] = useState(false)
+  const [phase4Error, setPhase4Error] = useState('')
+  const [payoutConfig, setPayoutConfig] = useState<RiderPayoutConfig | null>(null)
+  const [payoutConfigBusy, setPayoutConfigBusy] = useState(false)
+  const [payoutEnabled, setPayoutEnabled] = useState(false)
+  const [payoutFixed, setPayoutFixed] = useState('0')
+  const [payoutPercent, setPayoutPercent] = useState('0')
 
   const loadRiders = useCallback(async () => {
     setLoading(true)
@@ -178,6 +224,17 @@ export function RidersPage() {
       setLoading(false)
     }
   }, [activeStoreId])
+
+  const [dashboardRefreshError, setDashboardRefreshError] = useState('')
+  const refreshRiderPage = useCallback(async () => {
+    setDashboardRefreshError('')
+    const [, dashboard] = await Promise.allSettled([loadRiders(), reload()])
+    if (dashboard.status === 'rejected') {
+      setDashboardRefreshError(
+        dashboard.reason instanceof Error ? dashboard.reason.message : 'Could not refresh dashboard data',
+      )
+    }
+  }, [loadRiders, reload])
 
   useEffect(() => {
     void loadRiders()
@@ -283,8 +340,69 @@ export function RidersPage() {
     )
   }, [orders, codQuery])
 
+  const loadPayoutConfig = useCallback(async () => {
+    try {
+      const res = await getRiderPayoutConfig()
+      setPayoutConfig(res.config)
+      setPayoutEnabled(res.config.enabled)
+      setPayoutFixed(String(res.config.fixedPerDelivery))
+      setPayoutPercent(String(res.config.percentOfDeliveryFee))
+    } catch {
+      /* optional for restricted staff */
+    }
+  }, [])
+
   useEffect(() => {
-    if (!selected) return
+    if (hub === 'overview' && canReconcileCod) void loadPayoutConfig()
+  }, [hub, canReconcileCod, loadPayoutConfig])
+
+  const loadRiderPhase4 = useCallback(async (riderId: string) => {
+    const request = ++phase4Request.current
+    const current = () => selectedIdRef.current === riderId && phase4Request.current === request
+    if (!current()) return
+    setPhase4Loading(true)
+    setPhase4Error('')
+    try {
+      const [revRes, offRes, earnRes] = await Promise.all([
+        getRiderReviews(riderId, 1, 20),
+        getRiderOffers(riderId),
+        getRiderEarnings(riderId, 1, 20),
+      ])
+      if (!current()) return
+      setRiderReviews(revRes.reviews ?? [])
+      setRiderOffers(offRes.offers ?? [])
+      setRiderEarnings(earnRes)
+    } catch (err) {
+      if (current()) setPhase4Error(err instanceof Error ? err.message : 'Could not load rider reviews, offers, or earnings')
+    } finally {
+      if (current()) setPhase4Loading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let current = true
+    if (!selected) {
+      setRiderAnalytics(null)
+      setRiderAnalyticsError('')
+      setRiderAnalyticsLoading(false)
+      setRiderReviews([])
+      setRiderOffers([])
+      setRiderEarnings(null)
+      setPhase4Error('')
+      setPhase4Loading(false)
+      return () => { current = false }
+    }
+    setRiderAnalyticsLoading(true)
+    setRiderAnalyticsError('')
+    void getRiderAnalytics(selected.id, 'month')
+      .then((payload) => { if (current) setRiderAnalytics(payload.analytics) })
+      .catch((err) => {
+        if (!current) return
+        setRiderAnalytics(null)
+        setRiderAnalyticsError(err instanceof Error ? err.message : 'Could not load rider analytics')
+      })
+      .finally(() => { if (current) setRiderAnalyticsLoading(false) })
+    void loadRiderPhase4(selected.id)
     setApproveStoreId(
       selected.storeId ||
         pharmacies.find((store) => store.name === selected.preferredStoreName)?.id ||
@@ -294,17 +412,20 @@ export function RidersPage() {
     )
     setMakePrimary(false)
     setRejectReason(selected.rejectedReason || 'Documents were not accepted')
+    return () => { current = false }
   }, [selected?.id, selected?.storeId, selected?.preferredStoreName, selected?.rejectedReason, pharmacies, activeStoreId])
 
   const loadExceptions = useCallback(async () => {
     setExceptionsLoading(true)
     setExceptionsError('')
     try {
-      const rows = await listDeliveryExceptions(activeStoreId || undefined)
-      setExceptions(rows)
+      const issues = await listDeliveryIssues(activeStoreId || undefined)
+      setExceptions(issues.exceptions)
+      setFailedDeliveries(issues.failedDeliveries)
     } catch (err) {
       setExceptionsError(err instanceof Error ? err.message : 'Could not load exceptions')
       setExceptions([])
+      setFailedDeliveries([])
     } finally {
       setExceptionsLoading(false)
     }
@@ -318,8 +439,14 @@ export function RidersPage() {
     setCodSubmissionsLoading(true)
     setCodSubmissionsError('')
     try {
-      const rows = await listCodSubmissions(activeStoreId || undefined)
+      const [rows, settlementRows, discRows] = await Promise.all([
+        listCodSubmissions(activeStoreId || undefined),
+        listCodSettlements(activeStoreId || undefined).catch(() => []),
+        listCodDiscrepancies(activeStoreId || undefined).catch(() => []),
+      ])
       setCodSubmissions(rows)
+      setCodSettlements(settlementRows)
+      setCodDiscrepancies(discRows)
     } catch (err) {
       setCodSubmissionsError(err instanceof Error ? err.message : 'Could not load COD submissions')
       setCodSubmissions([])
@@ -459,8 +586,8 @@ export function RidersPage() {
     setAssignOpen(true)
     setStoreRiders([])
     try {
-      const list = await listAdminRiders({ storeId: order.pharmacyId, status: 'approved' })
-      setStoreRiders(list.filter((item) => item.active && item.approvalStatus === 'approved'))
+      const payload = await apiFetch(`/admin/orders/${encodeURIComponent(order.id)}/available-riders`)
+      setStoreRiders((payload as { riders: Array<{ id: string; name: string; activeOrderCount: number }> }).riders)
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not load store riders')
     }
@@ -530,7 +657,7 @@ export function RidersPage() {
           </p>
         </div>
         <div className="btn-row">
-          <button className="btn-soft" type="button" onClick={() => void Promise.all([loadRiders(), reload()])}>
+          <button className="btn-soft" type="button" onClick={() => void refreshRiderPage()}>
             <RefreshCw size={15} /> Refresh
           </button>
           <button className="btn" type="button" onClick={() => setCreateOpen(true)}>
@@ -538,6 +665,15 @@ export function RidersPage() {
           </button>
         </div>
       </div>
+
+      {dashboardRefreshError ? (
+        <div className="card" role="status">
+          <p className="sub">Dashboard refresh unavailable. {dashboardRefreshError}</p>
+          <button className="btn-soft" type="button" onClick={() => void refreshRiderPage()}>
+            Retry dashboard refresh
+          </button>
+        </div>
+      ) : null}
 
       <div className="hub-tabs" role="tablist" aria-label="Rider management sections">
         {(
@@ -724,6 +860,84 @@ export function RidersPage() {
               </div>
             </div>
           ) : null}
+
+          {canReconcileCod ? (
+            <div className="card" style={{ marginTop: 16 }}>
+              <div className="block-head" style={{ marginBottom: 8 }}>
+                <div>
+                  <h4 style={{ margin: 0 }}>Rider payout configuration</h4>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    {payoutConfig?.configured
+                      ? `Active: ${money(payoutConfig.fixedPerDelivery)} fixed + ${payoutConfig.percentOfDeliveryFee}% of delivery fee`
+                      : 'Unconfigured — earnings entries remain disabled until Super Admin configures payout rules.'}
+                  </p>
+                </div>
+                <span className={`tag ${payoutConfig?.configured ? 'on' : ''}`}>
+                  {payoutConfig?.configured ? 'Configured' : 'Unconfigured'}
+                </span>
+              </div>
+              {isSuperAdmin ? (
+                <div className="form-grid" style={{ alignItems: 'end', gap: 10 }}>
+                  <label className="check-row" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={payoutEnabled}
+                      onChange={(e) => setPayoutEnabled(e.target.checked)}
+                    />
+                    <span>Enable payout rules</span>
+                  </label>
+                  <label>
+                    <span className="sub">Fixed per delivery</span>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={payoutFixed}
+                      onChange={(e) => setPayoutFixed(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className="sub">% of delivery fee</span>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      value={payoutPercent}
+                      onChange={(e) => setPayoutPercent(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    className="btn-primary"
+                    type="button"
+                    disabled={payoutConfigBusy}
+                    onClick={async () => {
+                      setPayoutConfigBusy(true)
+                      try {
+                        const res = await updateRiderPayoutConfig({
+                          enabled: payoutEnabled,
+                          fixedPerDelivery: Number(payoutFixed) || 0,
+                          percentOfDeliveryFee: Number(payoutPercent) || 0,
+                        })
+                        setPayoutConfig(res.config)
+                        notify(res.config.configured ? 'Rider payout configuration saved' : 'Rider payout rules disabled')
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Could not update payout configuration')
+                      } finally {
+                        setPayoutConfigBusy(false)
+                      }
+                    }}
+                  >
+                    {payoutConfigBusy ? 'Saving…' : 'Save payout rules'}
+                  </button>
+                </div>
+              ) : (
+                <p className="sub">Only Super Admin can modify global rider payout configuration.</p>
+              )}
+            </div>
+          ) : null}
         </>
       ) : null}
 
@@ -746,9 +960,94 @@ export function RidersPage() {
       {hub === 'exceptions' ? (
         <ExceptionsSection
           rows={exceptions}
+          failedDeliveries={failedDeliveries}
+          riders={riders}
           loading={exceptionsLoading}
           error={exceptionsError}
           onRetry={() => void loadExceptions()}
+          onConfirmReturn={async (row) => {
+            const rawCond = window.prompt(
+              `Confirm pharmacy return for ${row.orderNumber}. Condition (intact, damaged, partial):`,
+              'intact',
+            )
+            if (!rawCond) return
+            const cond = rawCond.trim().toLowerCase()
+            if (cond !== 'intact' && cond !== 'damaged' && cond !== 'partial') {
+              notify('Enter intact, damaged, or partial')
+              return
+            }
+            const note = window.prompt('Return receipt note (optional):', row.deliveryReturnNote || '') ?? ''
+            const items: Array<{ orderItemId: string; quantity: number; batchNumber?: string }> = []
+            if (cond !== 'damaged') {
+              for (const item of row.items) {
+                const input = cond === 'partial'
+                  ? window.prompt(`Sellable units returned for ${item.name} (0–${item.quantity}):`, '0')
+                  : String(item.quantity)
+                if (input === null) return
+                const quantity = Number(input)
+                if (!Number.isInteger(quantity) || quantity < 0 || quantity > item.quantity) {
+                  notify('Enter a valid returned quantity')
+                  return
+                }
+                if (!quantity) continue
+                const batch = item.requiresBatch ? window.prompt(`Returned batch number for ${item.name}:`) : undefined
+                if (item.requiresBatch && !batch?.trim()) return
+                items.push({ orderItemId: item.id, quantity, batchNumber: batch?.trim() })
+              }
+              if (!items.length) { notify('Enter at least one sellable returned unit'); return }
+            }
+            try {
+              const res = await confirmReturnReceipt(row.orderNumber, {
+                condition: cond,
+                restock: cond !== 'damaged',
+                note: note.trim() || undefined,
+                items,
+              })
+              notify(
+                `Return confirmed for ${row.orderNumber} (${res.condition})${res.restocked ? ` · Restocked ${res.restockedUnits} unit(s)` : ''}`,
+              )
+              await loadExceptions()
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Could not confirm return')
+            }
+          }}
+          onRetryDelivery={async (row) => {
+            const note = window.prompt(
+              `Approve delivery retry for ${row.orderNumber} (reason/instructions):`,
+              'Customer confirmed availability — retry delivery',
+            )
+            if (!note || note.trim().length < 3) return
+            const storeRiders = riders.filter(
+              (r) => r.storeId === row.storeId && r.active && r.approvalStatus === 'approved',
+            )
+            let chosenRiderId: string | undefined
+            if (storeRiders.length > 0) {
+              const list = storeRiders.map((r, i) => `${i + 1}. ${r.name}`).join('\n')
+              const pick = window.prompt(
+                `Optional: enter rider number to reassign (leave blank to keep ${row.riderName || 'current'}):\n${list}`,
+                '',
+              )
+              if (pick && pick.trim()) {
+                const idx = Number(pick.trim()) - 1
+                if (!Number.isInteger(idx) || idx < 0 || idx >= storeRiders.length) {
+                  notify('Invalid rider selection')
+                  return
+                }
+                chosenRiderId = storeRiders[idx].id
+              }
+            }
+            try {
+              const res = await retryFailedDelivery(row.orderNumber, {
+                targetStatus: chosenRiderId || row.riderId ? 'out_for_delivery' : 'preparing',
+                riderId: chosenRiderId,
+                note: note.trim(),
+              })
+              notify(`Retry #${res.attemptNumber} approved for ${row.orderNumber} (${res.status})`)
+              await loadExceptions()
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Could not approve retry')
+            }
+          }}
           onAssign={(row) => {
             const orderNumber = row.orderNumber
             const order = orders.find((item) => item.id === orderNumber)
@@ -803,6 +1102,8 @@ export function RidersPage() {
           query={codQuery}
           setQuery={setCodQuery}
           submissions={codSubmissions}
+          settlements={codSettlements}
+          discrepancies={codDiscrepancies}
           submissionsLoading={codSubmissionsLoading}
           submissionsError={codSubmissionsError}
           canDecide={canReconcileCod}
@@ -859,6 +1160,47 @@ export function RidersPage() {
               notify(err instanceof Error ? err.message : 'Could not reject submission')
             }
           }}
+          onReviewSettlement={async (row, action) => {
+            if (!canReconcileCod) {
+              notify('Your role cannot review COD settlements')
+              return
+            }
+            const note =
+              action === 'reject'
+                ? window.prompt(`Rejection note for ${row.reference} (required)`, '')
+                : window.prompt(`Approval note for ${row.reference} (optional)`, 'Verified')
+            if (action === 'reject' && (!note || note.trim().length < 3)) {
+              notify('Enter a rejection note (at least 3 characters)')
+              return
+            }
+            if (note === null && action === 'reject') return
+            try {
+              await reviewCodSettlement(row.id, { action, note: note?.trim() || undefined })
+              notify(`Settlement ${row.reference} ${action === 'approve' ? 'approved' : 'rejected'}`)
+              await loadCodSubmissionsList()
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Could not review settlement')
+            }
+          }}
+          onReviewDiscrepancy={async (row, status) => {
+            if (!canReconcileCod) {
+              notify('Your role cannot review COD discrepancies')
+              return
+            }
+            const adminNote = window.prompt(`Review note for ${row.reference} (${status})`, '')
+            if (!adminNote || adminNote.trim().length < 3) {
+              notify('Enter a review note (at least 3 characters)')
+              return
+            }
+            try {
+              await reviewCodDiscrepancy(row.id, { status, adminNote: adminNote.trim() })
+              notify(`Discrepancy ${row.reference} marked ${status}`)
+              await loadCodSubmissionsList()
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Could not update discrepancy')
+            }
+          }}
+          onPreviewEvidence={(id, title) => openPreview(`/admin/cod/discrepancies/${encodeURIComponent(id)}/evidence`, title)}
         />
       ) : null}
 
@@ -886,6 +1228,84 @@ export function RidersPage() {
             onAskApprove={() => setConfirmAction('approve')}
             onAskReject={() => setConfirmAction('reject')}
             onAskToggle={() => setConfirmAction('toggle')}
+            analytics={riderAnalytics}
+            analyticsLoading={riderAnalyticsLoading}
+            analyticsError={riderAnalyticsError}
+            reviews={riderReviews}
+            offers={riderOffers}
+            earnings={riderEarnings}
+            phase4Loading={phase4Loading}
+            phase4Error={phase4Error}
+            canManagePayouts={canReconcileCod}
+            onModerateReview={async (reviewId, status) => {
+              const note = window.prompt(`Moderation note (${status}):`, 'Moderated by admin')
+              if (!note || note.trim().length < 2) return
+              try {
+                await moderateRiderReview(reviewId, status, note.trim())
+                notify(`Review marked ${status}`)
+                await loadRiderPhase4(selected.id)
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not moderate review')
+              }
+            }}
+            onApproveEarning={async (entryId) => {
+              try {
+                await approveRiderEarning(entryId)
+                notify('Earning approved')
+                await loadRiderPhase4(selected.id)
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not approve earning')
+              }
+            }}
+            onMarkPayable={async (entryId) => {
+              try {
+                await markRiderEarningPayable(entryId)
+                notify('Earning marked payable')
+                await loadRiderPhase4(selected.id)
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not mark earning payable')
+              }
+            }}
+            onCreatePayout={async (payableEntries: AdminRiderEarningEntry[]) => {
+              if (payableEntries.length === 0) return
+              const total = Math.round(payableEntries.reduce((s, e) => s + e.netAmount, 0) * 100) / 100
+              const currency = payableEntries[0].currency || 'PKR'
+              const note = window.prompt(`Create payout for ${payableEntries.length} payable entries (${money(total)})? Optional note:`, '') ?? ''
+              try {
+                await createRiderPayout(selected.id, {
+                  amount: total,
+                  currency,
+                  note: note.trim() || undefined,
+                  entryIds: payableEntries.map((e) => e.id),
+                })
+                notify(`Created payout for ${money(total)}`)
+                await loadRiderPhase4(selected.id)
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not create payout')
+              }
+            }}
+            onApprovePayout={async (payoutId) => {
+              try {
+                await approveRiderPayout(payoutId)
+                notify('Payout approved')
+                await loadRiderPhase4(selected.id)
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not approve payout')
+              }
+            }}
+            onConfirmPayout={async (payoutId) => {
+              const method = window.prompt('Payment method (e.g. bank_transfer, cash):', 'bank_transfer')
+              if (!method || !method.trim()) return
+              const reference = window.prompt('Transaction / voucher reference:', '')
+              if (!reference || !reference.trim()) return
+              try {
+                await confirmRiderPayout(payoutId, { method: method.trim(), reference: reference.trim() })
+                notify('Payout confirmed as paid')
+                await loadRiderPhase4(selected.id)
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not confirm payout')
+              }
+            }}
           />
         ) : null}
       </Modal>
@@ -1008,20 +1428,19 @@ export function RidersPage() {
               {money(assignTarget.total)}
             </p>
             <label className="field" style={{ marginTop: 12 }}>
-              Approved active riders for this store
+              Available network riders
               <select value={assignRiderId} onChange={(e) => setAssignRiderId(e.target.value)}>
                 <option value="">Select rider</option>
                 {storeRiders.map((rider) => (
                   <option key={rider.id} value={rider.id}>
                     {rider.name}
-                    {rider.isDelivering ? ' (delivering)' : ''}
-                    {rider.currentOrderNumber ? ` · ${rider.currentOrderNumber}` : ''}
+                    {rider.activeOrderCount ? ` · ${rider.activeOrderCount} active orders` : ''}
                   </option>
                 ))}
               </select>
             </label>
             {storeRiders.length === 0 ? (
-              <p className="sub">No active approved riders for this pharmacy.</p>
+              <p className="sub">No available network riders.</p>
             ) : null}
             <div className="modal-actions">
               <button className="btn-soft" type="button" onClick={() => setAssignOpen(false)}>
@@ -1360,18 +1779,25 @@ function BoardSection({
 
 function ExceptionsSection({
   rows,
+  failedDeliveries,
   loading,
   error,
   onRetry,
   onAssign,
   onAcknowledge,
+  onConfirmReturn,
+  onRetryDelivery,
 }: {
   rows: DeliveryExceptionRow[]
+  failedDeliveries: FailedDeliveryRow[]
+  riders: AdminRider[]
   loading: boolean
   error: string
   onRetry: () => void
   onAssign: (row: DeliveryExceptionRow) => void
   onAcknowledge: (row: DeliveryExceptionRow) => void
+  onConfirmReturn: (row: FailedDeliveryRow) => void
+  onRetryDelivery: (row: FailedDeliveryRow) => void
 }) {
   return (
     <>
@@ -1428,7 +1854,18 @@ function ExceptionsSection({
                     {row.customerName}
                     <div className="sub">{row.customerPhone || '—'}</div>
                   </td>
-                  <td>{row.detail}</td>
+                  <td>
+                    <div>{row.detail}</div>
+                    {row.proofId || (row.lat != null && row.lng != null) ? (
+                      <div className="sub" style={{ marginTop: 4 }}>
+                        {row.proofId ? `Evidence: ${row.proofId}` : ''}
+                        {row.proofId && row.lat != null && row.lng != null ? ' · ' : ''}
+                        {row.lat != null && row.lng != null
+                          ? `GPS: ${row.lat.toFixed(5)}, ${row.lng.toFixed(5)}`
+                          : ''}
+                      </div>
+                    ) : null}
+                  </td>
                   <td>
                     <span className={statusBadgeClass(row.orderStatus)}>{row.orderStatus}</span>
                   </td>
@@ -1472,6 +1909,97 @@ function ExceptionsSection({
           </table>
         </div>
       ) : null}
+
+      <div className="block-head" style={{ marginTop: 20, marginBottom: 12 }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Failed deliveries & pharmacy returns</h3>
+          <p className="sub" style={{ margin: '4px 0 0' }}>
+            Confirm return receipt to restock sellable items, or approve a delivery retry and reassign a rider.
+          </p>
+        </div>
+      </div>
+      {!loading && !error && failedDeliveries.length === 0 ? (
+        <div className="empty">No failed or returned deliveries.</div>
+      ) : null}
+      {!loading && !error && failedDeliveries.length > 0 ? (
+        <div className="card table-wrap">
+          <table className="table-static">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Rider</th>
+                <th>Customer</th>
+                <th>Failure & evidence</th>
+                <th>Return status</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {failedDeliveries.map((row) => (
+                <tr key={row.orderNumber}>
+                  <td>
+                    <strong>{row.orderNumber}</strong>
+                    <div className="sub">{row.addressLine || '—'}</div>
+                  </td>
+                  <td>{row.riderName || '—'}</td>
+                  <td>
+                    {row.customerName}
+                    <div className="sub">{row.customerPhone || '—'}</div>
+                  </td>
+                  <td>
+                    <div>{row.deliveryFailReason || '—'}</div>
+                    <div className="sub">
+                      Retries: {row.deliveryRetryCount} · Evidence: {row.proofs.length}
+                    </div>
+                  </td>
+                  <td>
+                    {row.deliveryReturnedAt ? (
+                      <>
+                        <span className="tag on">returned ({row.deliveryReturnCondition || 'intact'})</span>
+                        <div className="sub">{formatWhen(row.deliveryReturnedAt)}</div>
+                      </>
+                    ) : row.deliveryReturnInitiatedAt ? (
+                      <>
+                        <span className="tag">return initiated</span>
+                        <div className="sub">
+                          {formatWhen(row.deliveryReturnInitiatedAt)}
+                          {row.deliveryReturnNote ? ` · ${row.deliveryReturnNote}` : ''}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="tag">pending</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={statusBadgeClass(row.status)}>{row.status}</span>
+                  </td>
+                  <td>
+                    {row.status === 'delivery_failed' ? (
+                      <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                        <button
+                          className="btn-soft"
+                          type="button"
+                          onClick={() => onConfirmReturn(row)}
+                        >
+                          Confirm return
+                        </button>
+                        <button
+                          className="btn-soft"
+                          type="button"
+                          onClick={() => onRetryDelivery(row)}
+                        >
+                          Approve retry
+                        </button>
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </>
   )
 }
@@ -1480,23 +2008,33 @@ function CodSection({
   query,
   setQuery,
   submissions,
+  settlements,
+  discrepancies,
   submissionsLoading,
   submissionsError,
   canDecide,
   onRetrySubmissions,
   onReconcile,
   onReject,
+  onReviewSettlement,
+  onReviewDiscrepancy,
+  onPreviewEvidence,
 }: {
   orders: AdminOrder[]
   query: string
   setQuery: (value: string) => void
   submissions: CodSubmissionRow[]
+  settlements: CodDailySettlementAdminRow[]
+  discrepancies: CodDiscrepancyAdminRow[]
   submissionsLoading: boolean
   submissionsError: string
   canDecide: boolean
   onRetrySubmissions: () => void
   onReconcile: (row: CodSubmissionRow) => void
   onReject: (row: CodSubmissionRow) => void
+  onReviewSettlement: (row: CodDailySettlementAdminRow, action: 'approve' | 'reject') => void
+  onReviewDiscrepancy: (row: CodDiscrepancyAdminRow, status: 'reviewed' | 'resolved' | 'rejected') => void
+  onPreviewEvidence: (id: string, title: string) => void
 }) {
   return (
     <>
@@ -1607,6 +2145,125 @@ function CodSection({
         </div>
       ) : null}
 
+      <div className="block-head" style={{ marginBottom: 10 }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Daily settlements</h3>
+          <p className="sub" style={{ margin: '4px 0 0' }}>
+            End-of-day COD close-out summaries submitted by riders.
+          </p>
+        </div>
+      </div>
+      {settlements.length === 0 ? (
+        <div className="empty" style={{ marginBottom: 20 }}>No daily settlements yet.</div>
+      ) : (
+        <div className="card table-wrap" style={{ marginBottom: 20 }}>
+          <table className="table-static">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Rider / Date</th>
+                <th>Expected</th>
+                <th>Collected</th>
+                <th>Submitted</th>
+                <th>Remaining</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {settlements.map((s) => (
+                <tr key={s.id}>
+                  <td><strong>{s.reference}</strong></td>
+                  <td>
+                    {s.riderName}
+                    <div className="sub">{s.storeName || s.storeId}</div>
+                    <div className="sub">{s.settlementDate} · {s.orderCount} orders</div>
+                  </td>
+                  <td>{money(s.expectedCod)}</td>
+                  <td>{money(s.collectedCod)}</td>
+                  <td>{money(s.submittedCash)}</td>
+                  <td>{money(s.remainingCash)}</td>
+                  <td><span className={s.status === 'approved' ? 'tag on' : 'tag'}>{s.status}</span></td>
+                  <td>
+                    {s.status === 'submitted' && canDecide ? (
+                      <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                        <button className="btn-soft" type="button" onClick={() => onReviewSettlement(s, 'approve')}>Approve</button>
+                        <button className="btn-soft" type="button" onClick={() => onReviewSettlement(s, 'reject')}>Reject</button>
+                      </div>
+                    ) : (
+                      <span className="sub">{s.reviewNote || '—'}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="block-head" style={{ marginBottom: 10 }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Payment discrepancies</h3>
+          <p className="sub" style={{ margin: '4px 0 0' }}>
+            Categorized cash discrepancies reported by riders with optional evidence.
+          </p>
+        </div>
+      </div>
+      {discrepancies.length === 0 ? (
+        <div className="empty" style={{ marginBottom: 20 }}>No payment discrepancies reported.</div>
+      ) : (
+        <div className="card table-wrap" style={{ marginBottom: 20 }}>
+          <table className="table-static">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Rider / Category</th>
+                <th>Explanation</th>
+                <th>Evidence</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {discrepancies.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <strong>{d.reference}</strong>
+                    <div className="sub">{d.orderNumber || d.submissionReference || '—'}</div>
+                  </td>
+                  <td>
+                    {d.riderName}
+                    <div className="sub">{d.category.replaceAll('_', ' ')}</div>
+                  </td>
+                  <td>{d.explanation}</td>
+                  <td>
+                    {d.hasEvidence ? (
+                      <button className="btn-soft" type="button" onClick={() => onPreviewEvidence(d.id, `${d.reference} evidence`)}>
+                        View
+                      </button>
+                    ) : '—'}
+                  </td>
+                  <td><span className={d.status === 'resolved' ? 'tag on' : 'tag'}>{d.status}</span></td>
+                  <td>
+                    {(d.status === 'open' || d.status === 'reviewed') && canDecide ? (
+                      <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                        {d.status === 'open' ? (
+                          <button className="btn-soft" type="button" onClick={() => onReviewDiscrepancy(d, 'reviewed')}>Review</button>
+                        ) : null}
+                        <button className="btn-soft" type="button" onClick={() => onReviewDiscrepancy(d, 'resolved')}>Resolve</button>
+                        <button className="btn-soft" type="button" onClick={() => onReviewDiscrepancy(d, 'rejected')}>Reject</button>
+                      </div>
+                    ) : (
+                      <span className="sub">{d.adminNote || '—'}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="toolbar" style={{ marginBottom: 16 }}>
         <input
           value={query}
@@ -1678,6 +2335,21 @@ function RiderDetailBody({
   onAskApprove,
   onAskReject,
   onAskToggle,
+  analytics,
+  analyticsLoading,
+  analyticsError,
+  reviews,
+  offers,
+  earnings,
+  phase4Loading,
+  phase4Error,
+  canManagePayouts,
+  onModerateReview,
+  onApproveEarning,
+  onMarkPayable,
+  onCreatePayout,
+  onApprovePayout,
+  onConfirmPayout,
 }: {
   rider: AdminRider
   orders: RiderOrderHistoryItem[]
@@ -1694,6 +2366,21 @@ function RiderDetailBody({
   onAskApprove: () => void
   onAskReject: () => void
   onAskToggle: () => void
+  analytics: Awaited<ReturnType<typeof getRiderAnalytics>>['analytics'] | null
+  analyticsLoading: boolean
+  analyticsError: string
+  reviews: AdminRiderReviewRow[]
+  offers: AdminRiderOfferRow[]
+  earnings: AdminRiderEarningsPayload | null
+  phase4Loading: boolean
+  phase4Error: string
+  canManagePayouts: boolean
+  onModerateReview: (reviewId: string, status: 'hidden' | 'removed') => void
+  onApproveEarning: (entryId: string) => void
+  onMarkPayable: (entryId: string) => void
+  onCreatePayout: (entries: AdminRiderEarningEntry[]) => void
+  onApprovePayout: (payoutId: string) => void
+  onConfirmPayout: (payoutId: string) => void
 }) {
   const completed = orders.filter((order) => order.status === 'delivered')
   const rejected = orders.filter((order) =>
@@ -1844,6 +2531,25 @@ function RiderDetailBody({
       ) : null}
 
       <div>
+        <h4 style={{ margin: '0 0 8px' }}>Performance analytics</h4>
+        {analyticsLoading ? <p className="sub">Loading analytics…</p> : null}
+        {analyticsError ? <p className="sub" style={{ color: '#dc2626' }}>{analyticsError}</p> : null}
+        {analytics ? (
+          <div className="overview-analytics-grid">
+            <div className="card"><strong>{analytics.completedDeliveries}</strong><p className="sub">Completed deliveries</p></div>
+            <div className="card"><strong>{analytics.averageDeliveryTimeMinutes == null ? 'N/A' : `${analytics.averageDeliveryTimeMinutes} min`}</strong><p className="sub">Average delivery time</p></div>
+            <div className="card"><strong>{analytics.failedDeliveryRate == null ? 'N/A' : `${analytics.failedDeliveryRate.toFixed(1)}%`}</strong><p className="sub">Failed delivery rate</p></div>
+            <div className="card"><strong>{analytics.customerRating == null ? 'N/A' : `${analytics.customerRating.toFixed(1)} / 5 (${analytics.customerRatingCount})`}</strong><p className="sub">Customer rating</p></div>
+            <div className="card"><strong>{analytics.acceptanceRate == null ? 'N/A' : `${analytics.acceptanceRate.toFixed(1)}%`}</strong><p className="sub">Acceptance rate</p></div>
+            <div className="card"><strong>{money(analytics.monthlyEarnings.amount)}</strong><p className="sub">Associated fees (not verified rider payout)</p></div>
+            {analytics.monthlyEarnings.netEarnings != null ? <div className="card"><strong>{money(analytics.monthlyEarnings.netEarnings)}</strong><p className="sub">Ledger earnings</p></div> : null}
+            {analytics.monthlyEarnings.pendingPayout != null ? <div className="card"><strong>{money(analytics.monthlyEarnings.pendingPayout)}</strong><p className="sub">Pending payout</p></div> : null}
+            {analytics.monthlyEarnings.paidAmount != null ? <div className="card"><strong>{money(analytics.monthlyEarnings.paidAmount)}</strong><p className="sub">Paid</p></div> : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div>
         <h4 style={{ margin: '0 0 8px' }}>Delivery history</h4>
         {loading ? <p className="sub">Loading history…</p> : null}
         {!loading && orders.length === 0 ? <p className="sub">No assigned orders yet.</p> : null}
@@ -1905,6 +2611,196 @@ function RiderDetailBody({
           </div>
         </div>
       ) : null}
+
+      <div>
+        <h4 style={{ margin: '0 0 8px' }}>Customer reviews & moderation</h4>
+        {phase4Loading ? <p className="sub">Loading reviews…</p> : null}
+        {phase4Error ? <p className="sub" style={{ color: '#dc2626' }}>{phase4Error}</p> : null}
+        {!phase4Loading && reviews.length === 0 ? (
+          <p className="sub">No customer reviews for this rider yet.</p>
+        ) : null}
+        {!phase4Loading && reviews.length > 0 ? (
+          <div className="table-wrap">
+            <table className="table-static">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Rating</th>
+                  <th>Comment</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {reviews.map((rev) => (
+                  <tr key={rev.id}>
+                    <td>{rev.orderNumber}</td>
+                    <td>{rev.customerName}</td>
+                    <td>{rev.rating} / 5</td>
+                    <td>
+                      {rev.comment || '—'}
+                      {rev.moderationNote ? <div className="sub">Note: {rev.moderationNote}</div> : null}
+                    </td>
+                    <td><span className={`tag ${rev.status === 'published' ? 'on' : ''}`}>{rev.status}</span></td>
+                    <td>
+                      {rev.status === 'published' && canManagePayouts ? (
+                        <div className="btn-row">
+                          <button className="btn-soft" type="button" onClick={() => onModerateReview(rev.id, 'hidden')}>Hide</button>
+                          <button className="btn-soft" type="button" onClick={() => onModerateReview(rev.id, 'removed')}>Remove</button>
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
+
+      <div>
+        <h4 style={{ margin: '0 0 8px' }}>Assignment offer history</h4>
+        {!phase4Loading && offers.length === 0 ? (
+          <p className="sub">No assignment offers recorded for this rider.</p>
+        ) : null}
+        {!phase4Loading && offers.length > 0 ? (
+          <div className="table-wrap">
+            <table className="table-static">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Offer status</th>
+                  <th>Order status</th>
+                  <th>Expires</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {offers.slice(0, 20).map((offer) => (
+                  <tr key={offer.id}>
+                    <td>{offer.orderNumber}</td>
+                    <td><span className="tag">{offer.status}</span></td>
+                    <td>{orderLabel(offer.orderStatus)}</td>
+                    <td>{formatWhen(offer.expiresAt)}</td>
+                    <td>{formatWhen(offer.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
+
+      <div>
+        <div className="block-head" style={{ marginBottom: 8 }}>
+          <h4 style={{ margin: 0 }}>Earnings ledger & payouts</h4>
+          {canManagePayouts && earnings && earnings.entries.some((e) => e.status === 'payable' && !e.payoutId) ? (
+            <button
+              className="btn-primary"
+              type="button"
+              onClick={() =>
+                onCreatePayout(earnings.entries.filter((e) => e.status === 'payable' && !e.payoutId))
+              }
+            >
+              Create payout for payable entries
+            </button>
+          ) : null}
+        </div>
+        {earnings ? (
+          <>
+            <div className="overview-analytics-grid" style={{ marginBottom: 10 }}>
+              <div className="card"><strong>{money(earnings.balance.pending)}</strong><p className="sub">Pending</p></div>
+              <div className="card"><strong>{money(earnings.balance.approved)}</strong><p className="sub">Approved</p></div>
+              <div className="card"><strong>{money(earnings.balance.payable)}</strong><p className="sub">Payable</p></div>
+              <div className="card"><strong>{money(earnings.balance.paid)}</strong><p className="sub">Paid</p></div>
+            </div>
+            {earnings.entries.length === 0 ? (
+              <p className="sub">No earning ledger entries yet.</p>
+            ) : (
+              <div className="table-wrap" style={{ marginBottom: 12 }}>
+                <table className="table-static">
+                  <thead>
+                    <tr>
+                      <th>Source</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                      <th>When</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {earnings.entries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td>
+                          {entry.source}
+                          {entry.note ? <div className="sub">{entry.note}</div> : null}
+                        </td>
+                        <td>{money(entry.netAmount)}</td>
+                        <td><span className="tag">{entry.status}</span></td>
+                        <td>{formatWhen(entry.createdAt)}</td>
+                        <td>
+                          {canManagePayouts ? (
+                            <div className="btn-row">
+                              {entry.status === 'pending' ? (
+                                <button className="btn-soft" type="button" onClick={() => onApproveEarning(entry.id)}>Approve</button>
+                              ) : null}
+                              {entry.status === 'approved' && !entry.payoutId ? (
+                                <button className="btn-soft" type="button" onClick={() => onMarkPayable(entry.id)}>Mark payable</button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <h5 style={{ margin: '10px 0 6px' }}>Payouts</h5>
+            {earnings.payouts.length === 0 ? (
+              <p className="sub">No payouts created yet.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="table-static">
+                  <thead>
+                    <tr>
+                      <th>Amount</th>
+                      <th>Status</th>
+                      <th>Method / Ref</th>
+                      <th>Created</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {earnings.payouts.map((payout) => (
+                      <tr key={payout.id}>
+                        <td>{money(payout.amount)}</td>
+                        <td><span className={`tag ${payout.status === 'paid' ? 'on' : ''}`}>{payout.status}</span></td>
+                        <td>{payout.method || '—'} {payout.reference ? `· ${payout.reference}` : ''}</td>
+                        <td>{formatWhen(payout.createdAt)}</td>
+                        <td>
+                          {canManagePayouts ? (
+                            <div className="btn-row">
+                              {payout.status === 'pending' ? (
+                                <button className="btn-soft" type="button" onClick={() => onApprovePayout(payout.id)}>Approve</button>
+                              ) : null}
+                              {payout.status === 'approved' ? (
+                                <button className="btn-soft" type="button" onClick={() => onConfirmPayout(payout.id)}>Confirm paid</button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        ) : null}
+      </div>
     </div>
   )
 }

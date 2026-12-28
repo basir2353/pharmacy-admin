@@ -30,6 +30,7 @@ export function OrderTable({ orders, onOpen }: { orders: AdminOrder[]; onOpen: (
             <tr key={order.id} onClick={() => onOpen(order.id)}>
               <td className="id-cell">
                 <div>{order.id}</div>
+                {order.checkoutGroupId ? <div className="mini">Marketplace group {order.checkoutGroupId}</div> : null}
                 <div className="mini">{order.paymentLabel || order.paymentStatus || order.channel}</div>
               </td>
               <td>
@@ -85,7 +86,10 @@ export function OrderTable({ orders, onOpen }: { orders: AdminOrder[]; onOpen: (
                       void updateOrderStatus(order.id, next)
                     }}
                   >
-                    {orderFlowStatuses(order).map((status) => (
+                    {orderFlowStatuses(order).filter((status) =>
+                      order.deliveryType === 'pickup' || order.pickupVerification?.verified ||
+                      (status !== 'out_for_delivery' && status !== 'delivered'),
+                    ).map((status) => (
                       <option key={status} value={status}>{orderLabel(status)}</option>
                     ))}
                   </select>

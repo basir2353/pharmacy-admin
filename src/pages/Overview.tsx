@@ -124,7 +124,7 @@ function Delta({ value, note }: { value: number | null | undefined; note: string
 }
 
 export function OverviewPage() {
-  const { snapshot, loading, error, reload, recordPayout, restock, activeStoreId, activeStore, openStore, go } = useDashboard()
+  const { snapshot, loading, error, reload, recordPayout, restock, activeStoreId, activeStore, isStorePortal, openStore, go } = useDashboard()
   const data = snapshot!
   const customerAppNotices = useMemo(() => {
     const seen = new Set<string>()
@@ -393,12 +393,18 @@ export function OverviewPage() {
       <div className="erp-page-head">
         <div>
           <h1 className="erp-h1">
-            {activeStore ? `${activeStore.name} Overview` : 'Executive Dashboard'}
+            {isStorePortal && activeStore
+              ? `${activeStore.name} Operations`
+              : activeStore
+                ? `${activeStore.name} Overview`
+                : 'Executive Dashboard'}
           </h1>
           <p className="erp-sub">
-            {activeStore
-              ? `Real-time retail, inventory, prescription, and fulfillment metrics for ${activeStore.name}.`
-              : `Real-time retail, inventory, scanner verification, and branch performance across Hera Pharmacy.`}
+            {isStorePortal && activeStore
+              ? `${activeStore.code} · Single-branch pharmacy operations, stock, prescriptions & shift summary.`
+              : activeStore
+                ? `Real-time retail, inventory, prescription, and fulfillment metrics for ${activeStore.name}.`
+                : `Real-time retail, inventory, scanner verification, and branch performance across Hera Pharmacy.`}
           </p>
         </div>
 
@@ -462,6 +468,32 @@ export function OverviewPage() {
         </div>
       ) : null}
 
+      {isStorePortal && activeStore ? (
+        <section className="card erp-store-banner">
+          <div className="erp-store-banner-info">
+            <span className="erp-store-banner-code">{activeStore.code}</span>
+            <div>
+              <strong>{activeStore.name}</strong>
+              <p className="sub">{activeStore.address}</p>
+            </div>
+          </div>
+          <div className="btn-row">
+            <span className={`tag ${activeStore.status === 'active' ? 'on' : 'off'}`}>
+              {activeStore.status === 'active' ? 'Branch Active' : activeStore.status}
+            </span>
+            <button type="button" className="btn-soft" onClick={() => go('shifts')}>
+              Shifts &amp; Closing
+            </button>
+            <button type="button" className="btn-soft" onClick={() => go('prescriptions')}>
+              Prescriptions
+            </button>
+            <button type="button" className="btn-soft" onClick={() => go('medicines')}>
+              Medicines
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {/* SALES & REVENUE */}
       <section>
         <div className="erp-section-label">Sales &amp; Revenue</div>
@@ -522,16 +554,18 @@ export function OverviewPage() {
             <div className="erp-kpi-val">{data.customers.length}</div>
             <span className="erp-kpi-hint">Verified app accounts</span>
           </button>
-          <button
-            type="button"
-            className="erp-kpi-card"
-            onClick={data.admin.roleKey === 'ADMIN' ? () => go('pharmacies') : undefined}
-            style={{ cursor: data.admin.roleKey === 'ADMIN' ? 'pointer' : 'default' }}
-          >
-            <span className="erp-kpi-label">Active Stores</span>
-            <div className="erp-kpi-val">{activeStoresCount}</div>
-            <span className="erp-kpi-hint">{data.pharmacies.length} total branches</span>
-          </button>
+          {!isStorePortal ? (
+            <button
+              type="button"
+              className="erp-kpi-card"
+              onClick={data.admin.roleKey === 'ADMIN' ? () => go('pharmacies') : undefined}
+              style={{ cursor: data.admin.roleKey === 'ADMIN' ? 'pointer' : 'default' }}
+            >
+              <span className="erp-kpi-label">Active Stores</span>
+              <div className="erp-kpi-val">{activeStoresCount}</div>
+              <span className="erp-kpi-hint">{data.pharmacies.length} total branches</span>
+            </button>
+          ) : null}
           <button type="button" className="erp-kpi-card" onClick={() => go('prescriptions')} style={{ cursor: 'pointer' }}>
             <span className="erp-kpi-label">Pending Prescriptions</span>
             <div className="erp-kpi-val">{pendingRxCount}</div>
@@ -617,7 +651,7 @@ export function OverviewPage() {
       <div className="quick-actions" aria-label="Quick actions">
         <button className="btn-soft" type="button" onClick={() => go('medicines')}><PackagePlus size={15} /> Add medicine</button>
         <button className="btn-soft" type="button" onClick={() => go('orders')}><ShoppingBag size={15} /> Open orders</button>
-        {!activeStoreId ? <button className="btn-soft" type="button" onClick={() => go('pharmacies')}><Store size={15} /> Manage stores</button> : null}
+        {!activeStoreId && !isStorePortal ? <button className="btn-soft" type="button" onClick={() => go('pharmacies')}><Store size={15} /> Manage stores</button> : null}
         <button className="btn-soft" type="button" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}><Search size={15} /> Search (Ctrl+K)</button>
         <span className="live-dot"><i /> Live · updates every few seconds</span>
       </div>
@@ -780,7 +814,8 @@ export function OverviewPage() {
       </section>
 
       {/* BRANCH PERFORMANCE & INVENTORY HEALTH */}
-      <section className="grid-2">
+      <section className={isStorePortal ? 'erp-stack' : 'grid-2'}>
+        {!isStorePortal ? (
         <article className="card">
           <div className="block-head">
             <div>
@@ -862,6 +897,7 @@ export function OverviewPage() {
             </div>
           </div>
         </article>
+        ) : null}
 
         <article className="card">
           <div className="block-head">

@@ -17,6 +17,10 @@ export type PageId =
   | 'purchasing'
   | 'prescriptions'
   | 'customers'
+  | 'family'
+  | 'cabinet'
+  | 'med-subs'
+  | 'erp-subs'
   | 'pharmacies'
   | 'riders'
   | 'team'
@@ -51,6 +55,7 @@ export type PageId =
   | 'pl-tb-bs'
   | 'doctor-crm'
   | 'tax-reports'
+  | 'loyalty'
 
 export type ProductReviewStatus = 'pending' | 'approved' | 'rejected'
 

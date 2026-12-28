@@ -76,6 +76,7 @@ export const PAGE_IDS: PageId[] = [
   'pl-tb-bs',
   'doctor-crm',
   'tax-reports',
+  'loyalty',
 ]
 
 export function pageFromHash(hash = window.location.hash): PageId {

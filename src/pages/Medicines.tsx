@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import { Eye, Pause, Plus, RotateCw, Shield, ShoppingBag, Bell, Pencil, Trash2, PackagePlus, ImagePlus } from 'lucide-react'
 import { Modal } from '../components/Modal'
+import { ClinicalReviewsPanel } from '../components/ClinicalWorkflows'
 import { ProductImport } from '../components/ProductImport'
 import { Toggle } from '../components/Toggle'
 import { useDashboard } from '../context/DashboardContext'
@@ -709,6 +710,7 @@ export function MedicinesPage() {
 
   return (
     <>
+      <ClinicalReviewsPanel />
       <div className="page-head">
         <div>
           <h1>{activeStore ? 'Products' : 'Medicines'}</h1>
@@ -1200,7 +1202,7 @@ export function MedicinesPage() {
               </>
             ) : null}
             {formulaSafety ||
-              'Matches use recorded generic name. Confirm substitutions with a pharmacist — formula match is not a clinical interchangeability claim.'}
+              'Alternative medicines may have different brand names. Please consult an authorized pharmacist before selecting or purchasing an alternative. Do not change your prescribed medicine without professional approval. Same-formula catalog matches are not pharmacist-approved alternatives.'}
           </p>
           {formulaLoading ? <p className="sub">Loading alternatives…</p> : null}
           {formulaError ? <p className="sub" style={{ color: '#d92d20' }}>{formulaError}</p> : null}

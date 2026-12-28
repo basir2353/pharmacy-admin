@@ -40,6 +40,10 @@ const AuditPage = lazy(() => import('../pages/Audit').then((m) => ({ default: m.
 const CompaniesPage = lazy(() => import('../pages/Companies').then((m) => ({ default: m.CompaniesPage })))
 const ControlledDrugsPage = lazy(() => import('../pages/ControlledDrugs').then((m) => ({ default: m.ControlledDrugsPage })))
 const CustomersPage = lazy(() => import('../pages/Customers').then((m) => ({ default: m.CustomersPage })))
+const FamilyHealthcarePage = lazy(() => import('../pages/FamilyHealthcare').then((m) => ({ default: m.FamilyHealthcarePage })))
+const MedicineCabinetAdminPage = lazy(() => import('../pages/MedicineCabinetAdmin').then((m) => ({ default: m.MedicineCabinetAdminPage })))
+const MedSubscriptionsPage = lazy(() => import('../pages/MedSubscriptions').then((m) => ({ default: m.MedSubscriptionsPage })))
+const ErpSubscriptionsPage = lazy(() => import('../pages/ErpSubscriptions').then((m) => ({ default: m.ErpSubscriptionsPage })))
 const DoctorCRMPage = lazy(() => import('../pages/DoctorCRM').then((m) => ({ default: m.DoctorCRMPage })))
 const ExpiryReportsPage = lazy(() => import('../pages/ExpiryReports').then((m) => ({ default: m.ExpiryReportsPage })))
 const AccountingHubPage = lazy(() => import('../pages/FinanceHub').then((m) => ({ default: m.AccountingHubPage })))
@@ -74,6 +78,7 @@ const ScannerPage = lazy(() => import('../pages/Scanner').then((m) => ({ default
 const SettingsPage = lazy(() => import('../pages/Settings').then((m) => ({ default: m.SettingsPage })))
 const ShiftsPage = lazy(() => import('../pages/Shifts').then((m) => ({ default: m.ShiftsPage })))
 const TaxReportsPage = lazy(() => import('../pages/TaxReports').then((m) => ({ default: m.TaxReportsPage })))
+const LoyaltyPage = lazy(() => import('../pages/Loyalty').then((m) => ({ default: m.LoyaltyPage })))
 const TeamAccessPage = lazy(() => import('../pages/TeamAccess').then((m) => ({ default: m.TeamAccessPage })))
 
 const PAGES: Record<PageId, ComponentType> = {
@@ -86,6 +91,10 @@ const PAGES: Record<PageId, ComponentType> = {
   purchasing: PurchasingPage,
   prescriptions: PrescriptionsPage,
   customers: CustomersPage,
+  family: FamilyHealthcarePage,
+  cabinet: MedicineCabinetAdminPage,
+  'med-subs': MedSubscriptionsPage,
+  'erp-subs': ErpSubscriptionsPage,
   pharmacies: PharmaciesPage,
   riders: RidersPage,
   'rider-duty': RiderDutyPage,
@@ -117,6 +126,7 @@ const PAGES: Record<PageId, ComponentType> = {
   'pl-tb-bs': FinancialStatementsPage,
   'doctor-crm': DoctorCRMPage,
   'tax-reports': TaxReportsPage,
+  loyalty: LoyaltyPage,
 }
 
 const GROUP_ICONS: Record<string, typeof LayoutDashboard> = {
@@ -255,6 +265,10 @@ export function Shell() {
   const isSuperAdmin = !isStorePortal && snapshot?.admin.roleKey === 'ADMIN'
   const canSwitchBranches = isSuperAdmin || (snapshot?.pharmacies.length ?? 0) > 1
   const SUPER_ADMIN_ONLY_PAGES = new Set<PageId>([
+    'family',
+    'cabinet',
+    'med-subs',
+    'erp-subs',
     'pharmacies',
     'companies',
     'accounting-hub',
@@ -265,6 +279,7 @@ export function Shell() {
     'mobile',
     'audit',
     'settings',
+    'loyalty',
   ])
   const [storeLoginMode, setStoreLoginMode] = useState<boolean>(() =>
     typeof window !== 'undefined' &&

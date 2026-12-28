@@ -225,6 +225,11 @@ export function SettingsPage() {
           <p className="sub">Preferences for this admin session. Open a store from Stores to edit that pharmacy’s hours and details.</p>
         </div>
       </div>
+      <article className="card" style={{ marginBottom: 16 }}>
+        <h2>Video consultation provider</h2>
+        <p className="sub">No provider is selected. Recording stays disabled. Credentials, if later supplied, belong only in Backend secret configuration and must never be entered into this portal.</p>
+        <p className="sub">HERA management still needs to supply the selected provider, official account, API credentials, and an authorized technical representative.</p>
+      </article>
       <section className="split-2">
         <article className="card">
           <h2>Store</h2>

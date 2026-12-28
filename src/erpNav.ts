@@ -113,6 +113,7 @@ export const ERP_SIDEBAR_GROUPS: SidebarGroup[] = [
       { id: 'mobile-config', label: 'Customer App Content', page: 'mobile', status: 'implemented', description: 'Customer App banners, announcements, promos & delivery/payment labels.', ownerOnly: true },
       { id: 'audit-logs', label: 'Activity & Audit Logs', page: 'audit', status: 'implemented', description: 'Business activity trail across orders, inventory, scanner & finance.', ownerOnly: true },
       { id: 'settings', label: 'Business Settings', page: 'settings', status: 'implemented', description: 'System currency (PKR/USD), store setup & operational preferences.', ownerOnly: true },
+      { id: 'loyalty', label: 'Loyalty & Membership', page: 'loyalty', status: 'implemented', description: 'Super Admin rewards, cashback, referral, redemption, stacking, funding, and membership configuration.', ownerOnly: true },
     ],
   },
 ]

@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react'
 import { Send } from 'lucide-react'
 import { useDashboard } from '../context/DashboardContext'
 import { hashQuery } from '../nav'
+import { ClarificationPanel, ConsultationPolicyDraftPanel, PharmacistSchedulePanel } from '../components/ClinicalWorkflows'
+import { ConsultationVideoUsagePanel } from '../components/ConsultationVideoUsage'
 
 export function MessagesPage() {
-  const { snapshot, sendMessage, activeStoreId } = useDashboard()
+  const { snapshot, sendMessage, activeStoreId, isStorePortal } = useDashboard()
+  const isSuperAdmin = !isStorePortal && snapshot?.admin.roleKey === 'ADMIN'
   const threads = useMemo(() => {
     const all = snapshot?.threads ?? []
     if (!activeStoreId) return all
@@ -24,6 +27,9 @@ export function MessagesPage() {
         </div>
         <span className="count-pill">{threads.length} threads</span>
       </div>
+      <PharmacistSchedulePanel stores={snapshot?.pharmacies ?? []} activeStoreId={activeStoreId} />
+      {isSuperAdmin && <ConsultationPolicyDraftPanel />}
+      {isSuperAdmin && <ConsultationVideoUsagePanel />}
       <section className="split-2 messages-layout">
         <article className="card">
           <h2>Inbox</h2>
@@ -76,6 +82,7 @@ export function MessagesPage() {
                 <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={`Message ${thread.name.split(' ')[0]}…`} aria-label="Message" />
                 <button className="send" type="submit" aria-label="Send"><Send size={16} /></button>
               </form>
+              {thread.storeId && <ClarificationPanel key={thread.id} threadId={thread.id} />}
             </div>
           </article>
         ) : null}

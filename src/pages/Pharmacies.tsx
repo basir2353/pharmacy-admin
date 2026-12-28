@@ -2783,6 +2783,13 @@ export function PharmaciesPage() {
           Save as draft (recommended until hours and catalog are ready)
         </label>
 
+        {!saveAsDraft ? (
+          <p className="sub">
+            Publishing requires the store name, code, street address, city,
+            contact phone and a Pakistan map pin. Save a draft to finish these later.
+          </p>
+        ) : null}
+
         <label className="field">
           Address
           <input
@@ -3027,6 +3034,10 @@ export function PharmaciesPage() {
               const lngRaw = createForm.mapLng.trim()
               if ((latRaw && !lngRaw) || (!latRaw && lngRaw)) {
                 notify('Enter both map latitude and longitude, or leave both empty')
+                return
+              }
+              if (!saveAsDraft && (!createForm.city.trim() || !createForm.phone.trim() || !latRaw || !lngRaw)) {
+                notify('To publish, enter the city, contact phone and Pakistan map pin, or save as draft')
                 return
               }
               let mapLat: number | undefined

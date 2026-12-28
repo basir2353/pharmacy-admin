@@ -3,6 +3,9 @@
 
 export type PageId =
   | 'overview'
+  | 'operations'
+  | 'payouts'
+  | 'loyalty'
   | 'orders'
   | 'payments'
   | 'medicines'
@@ -16,6 +19,7 @@ export type PageId =
   | 'reminders'
   | 'mobile'
   | 'reports'
+  | 'analytics'
   | 'audit'
   | 'messages'
   | 'scanner'
@@ -380,6 +384,21 @@ export interface Prescription {
   }
   linkedProductId?: string | null
   verifiedItems?: VerifiedRxItem[]
+  /** Price quote sent to the customer: none | sent | accepted | rejected */
+  quoteStatus?: 'none' | 'sent' | 'accepted' | 'rejected' | string
+  quoteTotal?: number | null
+  quoteNote?: string
+  quoteItems?: {
+    productId: string
+    sku: string
+    name: string
+    strength?: string
+    quantity: number
+    unitPrice: number
+    lineTotal: number
+    substituteFor?: string
+    note?: string
+  }[]
   customerNote?: string
   reviewer?: string
   reviewedAt?: string | null

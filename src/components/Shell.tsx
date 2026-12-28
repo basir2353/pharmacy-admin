@@ -1,7 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  AlertTriangle,
   ArrowLeft,
+  PackageX,
+  Volume2,
+  VolumeX,
   BarChart3,
   Bell,
   Bike,
@@ -29,6 +33,7 @@ import { ALL_ECOSYSTEM_MODULES } from '../ecosystemCatalog'
 import { ERP_SIDEBAR_GROUPS, type SidebarSubItem } from '../erpNav'
 import { expiryState } from '../lib/expiry-Status'
 import { money } from '../lib/format'
+import { useLiveAlerts } from '../lib/liveAlerts'
 import type { PageId } from '../types'
 import { ModuleUnavailablePage } from '../pages/ModuleUnavailable'
 import { OverviewPage } from '../pages/Overview'
@@ -53,7 +58,11 @@ const KhataPage = lazy(() => import('../pages/Khata').then((m) => ({ default: m.
 const MedicinesPage = lazy(() => import('../pages/Medicines').then((m) => ({ default: m.MedicinesPage })))
 const MessagesPage = lazy(() => import('../pages/Messages').then((m) => ({ default: m.MessagesPage })))
 const MobileAppPage = lazy(() => import('../pages/MobileApp').then((m) => ({ default: m.MobileAppPage })))
+const OperationsPage = lazy(() => import('../pages/Operations').then((m) => ({ default: m.OperationsPage })))
 const OrdersPage = lazy(() => import('../pages/Orders').then((m) => ({ default: m.OrdersPage })))
+const PayoutsPage = lazy(() => import('../pages/Payouts').then((m) => ({ default: m.PayoutsPage })))
+const LoyaltyPage = lazy(() => import('../pages/Loyalty').then((m) => ({ default: m.LoyaltyPage })))
+const AnalyticsPage = lazy(() => import('../pages/Analytics').then((m) => ({ default: m.AnalyticsPage })))
 const ParallelPage = lazy(() => import('../pages/Parallel').then((m) => ({ default: m.ParallelPage })))
 const PaymentsPage = lazy(() => import('../pages/Payments').then((m) => ({ default: m.PaymentsPage })))
 const PharmaciesPage = lazy(() => import('../pages/Pharmacies').then((m) => ({ default: m.PharmaciesPage })))
@@ -76,6 +85,9 @@ const TeamAccessPage = lazy(() => import('../pages/TeamAccess').then((m) => ({ d
 
 const PAGES: Record<PageId, ComponentType> = {
   overview: OverviewPage,
+  operations: OperationsPage,
+  payouts: PayoutsPage,
+  loyalty: LoyaltyPage,
   orders: OrdersPage,
   payments: PaymentsPage,
   medicines: MedicinesPage,
@@ -92,6 +104,7 @@ const PAGES: Record<PageId, ComponentType> = {
   reminders: RemindersPage,
   mobile: MobileAppPage,
   reports: ReportsPage,
+  analytics: AnalyticsPage,
   audit: AuditPage,
   messages: MessagesPage,
   settings: SettingsPage,
@@ -193,8 +206,9 @@ export function Shell() {
     openStore,
     exitStore,
     currencyCode,
+    notify,
   } = dash
-
+  const live = useLiveAlerts(snapshot, notify)
   const inStore = Boolean(activeStoreId && activeStore)
   const isSuperAdmin = snapshot?.admin.roleKey === 'ADMIN'
   const canSwitchBranches = isSuperAdmin || (snapshot?.pharmacies.length ?? 0) > 1
@@ -338,6 +352,21 @@ export function Shell() {
     return items.slice(0, 12)
   }, [query, snapshot])
 
+  const pageResults = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return []
+    const items: { id: string; label: string }[] = []
+    for (const group of ERP_SIDEBAR_GROUPS) {
+      for (const item of group.items) {
+        if (item.page === 'module-unavailable') continue
+        if (item.label.toLowerCase().includes(q) || String(item.page).includes(q)) {
+          items.push({ id: item.page, label: item.label })
+        }
+      }
+    }
+    return items.slice(0, 5)
+  }, [query])
+
   if (!signedIn) {
     return (
       <div className="signed">
@@ -409,7 +438,7 @@ export function Shell() {
     )
   }
 
-  const unread = snapshot?.notices.filter((notice) => !notice.read).length ?? 0
+  const unread = live.badge
   const Page = PAGES[page]
 
   const navigateToPage = (targetPage: PageId, subId = '', search = '') => {
@@ -997,7 +1026,12 @@ export function Shell() {
               <motion.div className="popover" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
                 <div className="pop-head">
                   <strong>Alerts &amp; Activity Center</strong>
-                  <span>{visibleQueues.length + visibleNotices.length}</span>
+                  <span className="pop-actions">
+                    <button className="btn-ghost" type="button" onClick={live.toggleSound} aria-label={live.soundOn ? 'Mute alert sound' : 'Turn alert sound on'} title={live.soundOn ? 'Sound on' : 'Sound off'}>
+                      {live.soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                    </button>
+                    <span>{visibleQueues.length + visibleNotices.length + live.alerts.length}</span>
+                  </span>
                 </div>
                 <div className="btn-row" style={{ padding: '6px 10px', flexWrap: 'wrap', gap: 4 }}>
                   {([
@@ -1016,6 +1050,18 @@ export function Shell() {
                     </button>
                   ))}
                 </div>
+                {live.alerts.length > 0 && (activityFilter === 'all' || activityFilter === 'inventory') ? (
+                  <>
+                    <div className="group-label">Stock alerts · {live.alerts.length}</div>
+                    {live.alerts.slice(0, 8).map((alert) => (
+                      <button key={alert.id} className={`notice stock-${alert.level}`} type="button" onClick={() => navigateToPage('medicines')}>
+                        <b>{alert.level === 'out' ? <PackageX size={13} /> : <AlertTriangle size={13} />} {alert.title}</b>
+                        <span>{alert.detail}</span>
+                      </button>
+                    ))}
+                    {live.alerts.length > 8 ? <div className="empty">+{live.alerts.length - 8} more in Medicines</div> : null}
+                  </>
+                ) : null}
                 {visibleQueues.map((q) => (
                   <button
                     key={q.id}
@@ -1040,7 +1086,7 @@ export function Shell() {
                     <em><Clock size={12} /> {notice.at}</em>
                   </button>
                 ))}
-                {visibleQueues.length === 0 && visibleNotices.length === 0 ? (
+                {visibleQueues.length === 0 && visibleNotices.length === 0 && live.alerts.length === 0 ? (
                   <div className="empty">No alerts right now.</div>
                 ) : null}
               </motion.div>
@@ -1116,7 +1162,13 @@ export function Shell() {
                 />
               </div>
               <div className="mt">
-                {query.trim() && results.length === 0 ? <div className="empty">Nothing matches “{query}”.</div> : null}
+                {query.trim() && results.length === 0 && pageResults.length === 0 ? <div className="empty">Nothing matches “{query}”.</div> : null}
+                {pageResults.length > 0 ? <div className="group-label">Go to page</div> : null}
+                {pageResults.map((item) => (
+                  <button key={`page-${item.id}`} className="result" type="button" onClick={() => { setQuery(''); go(item.id as PageId) }}>
+                    <span><b>{item.label}</b><span>Open page</span></span>
+                  </button>
+                ))}
                 {results.map((result, index) => {
                   const showGroup = index === 0 || results[index - 1].group !== result.group
                   return (

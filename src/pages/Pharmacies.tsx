@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MapPin, Pencil, Phone, Star } from 'lucide-react'
 import { Modal } from '../components/Modal'
+import { StoreOnboardingPage } from './StoreOnboarding'
 import { Toggle } from '../components/Toggle'
 import { useDashboard } from '../context/DashboardContext'
 import { money, storeStatusLabel } from '../lib/format'
@@ -14,6 +15,13 @@ import type { PharmacyFee, PharmacyLocation, StoreStatus } from '../types'
 
 function normalizeCode(code: string) {
   return code.trim().toUpperCase()
+}
+
+interface ServiceRow {
+  id: string
+  name: string
+  description: string
+  active: boolean
 }
 
 function phoneHint(phone: string) {
@@ -36,13 +44,6 @@ function codeConflict(
       item.id !== ignoreId &&
       normalizeCode(item.code ?? '') === needle,
   )
-}
-
-interface ServiceRow {
-  id: string
-  name: string
-  description: string
-  active: boolean
 }
 
 interface RuleRow {
@@ -231,7 +232,14 @@ const scheduleDays = [
   { key: 'sat', label: 'Saturday' },
   { key: 'sun', label: 'Sunday' },
 ]
-export function PharmaciesPage() {
+
+function PharmaciesList({
+  onAddStore,
+  onEditCompliance,
+}: {
+  onAddStore: () => void
+  onEditCompliance: (storeId: string) => void
+}) {
   const {
     snapshot,
     setPharmacyOpen,
@@ -473,6 +481,11 @@ export function PharmaciesPage() {
       const status = item.status ?? 'active'
 
       if (statusFilter !== 'all' && status !== statusFilter) {
+        return false
+      }
+
+      // Archived stores are hidden from the default list; use the Archived filter to see them
+      if (statusFilter === 'all' && status === 'archived') {
         return false
       }
 
@@ -2397,11 +2410,7 @@ export function PharmaciesPage() {
           <button
             className="btn-dark"
             type="button"
-            onClick={() => {
-              setCreateForm(emptyCreate())
-              setSaveAsDraft(true)
-              setCreateOpen(true)
-            }}
+            onClick={onAddStore}
           >
             Add store
           </button>
@@ -2567,6 +2576,15 @@ export function PharmaciesPage() {
                       >
                         <Pencil size={14} /> Edit
                       </button>
+                      {isMainAdmin ? (
+                        <button
+                          className="btn-soft"
+                          type="button"
+                          onClick={() => onEditCompliance(item.id)}
+                        >
+                          Licence &amp; documents
+                        </button>
+                      ) : null}
 
                       {isMainAdmin ? (
                         <>
@@ -3088,5 +3106,22 @@ export function PharmaciesPage() {
 
       {editStoreModal}
     </>
+  )
+}
+
+type StoresView = { mode: 'list' } | { mode: 'new' } | { mode: 'edit'; storeId: string }
+
+/** Stores list, with add and licence/document management on their own full pages. */
+export function PharmaciesPage() {
+  const [view, setView] = useState<StoresView>({ mode: 'list' })
+  const backToList = () => setView({ mode: 'list' })
+
+  if (view.mode === 'new') return <StoreOnboardingPage onClose={backToList} />
+  if (view.mode === 'edit') return <StoreOnboardingPage storeId={view.storeId} onClose={backToList} />
+  return (
+    <PharmaciesList
+      onAddStore={() => setView({ mode: 'new' })}
+      onEditCompliance={(storeId) => setView({ mode: 'edit', storeId })}
+    />
   )
 }

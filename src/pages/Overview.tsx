@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, RefreshCw, ScanLine, ShoppingBag, Star, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Bike, FileText, PackagePlus, PackageX, RefreshCw, ScanLine, Search, ShoppingBag, Star, Store, Wallet } from 'lucide-react'
 import { CountUp } from '../components/CountUp'
 import { Modal } from '../components/Modal'
 import { OrderDetail } from '../components/OrderDetail'
@@ -8,6 +8,7 @@ import { SalesChart } from '../components/SalesChart'
 import { useDashboard } from '../context/DashboardContext'
 import { deltaText, money, orderLabel } from '../lib/format'
 import { EXPIRY_SOON_DAYS, calendarDaysLeft, expiryLabel, expiryState, formatExpiry } from '../lib/expiry-Status'
+import { buildStockAlerts } from '../lib/stockAlerts'
 import type { MonthPoint, OrderStatus } from '../types'
 
 type DateRangeKey = '7D' | '30D' | '90D' | 'YTD'
@@ -376,6 +377,15 @@ export function OverviewPage() {
   }, [rangeFilteredOrders])
 
   const progress = Math.min(100, Math.round((metrics.dispensed / Math.max(1, metrics.capacity)) * 100))
+  const stockAlerts = useMemo(
+    () => buildStockAlerts(data.medicines.filter((item) => !activeStoreId || item.storeId === activeStoreId), data.settings?.lowStockThreshold ?? 10),
+    [data.medicines, data.settings?.lowStockThreshold, activeStoreId],
+  )
+  const outCount = stockAlerts.filter((alert) => alert.level === 'out').length
+  const lowCount = stockAlerts.length - outCount
+  const unassigned = data.orders.filter(
+    (order) => (!activeStoreId || order.pharmacyId === activeStoreId) && !order.riderId && ['placed', 'preparing', 'ready_for_pickup'].includes(order.status),
+  ).length
   const openOrder = data.orders.find((order) => order.id === openId) ?? null
 
   return (
@@ -585,6 +595,32 @@ export function OverviewPage() {
           ) : null}
         </section>
       ) : null}
+
+      <section className="attention-grid" aria-label="Needs attention">
+        <button type="button" className={outCount > 0 ? 'attention-card is-bad' : 'attention-card is-good'} onClick={() => go('medicines')}>
+          <span className="attention-icon"><PackageX size={20} /></span>
+          <span><b>{outCount}</b><span>Out of stock</span></span>
+        </button>
+        <button type="button" className={lowCount > 0 ? 'attention-card is-warn' : 'attention-card is-good'} onClick={() => go('medicines')}>
+          <span className="attention-icon"><AlertTriangle size={20} /></span>
+          <span><b>{lowCount}</b><span>Running low (at or below {data.settings?.lowStockThreshold ?? 10})</span></span>
+        </button>
+        <button type="button" className={unassigned > 0 ? 'attention-card is-warn' : 'attention-card is-good'} onClick={() => go('riders')}>
+          <span className="attention-icon"><Bike size={20} /></span>
+          <span><b>{unassigned}</b><span>Orders waiting for a rider</span></span>
+        </button>
+        <button type="button" className={(data.dashboardCounts?.pendingRx ?? 0) > 0 ? 'attention-card is-warn' : 'attention-card is-good'} onClick={() => go('prescriptions')}>
+          <span className="attention-icon"><FileText size={20} /></span>
+          <span><b>{data.dashboardCounts?.pendingRx ?? 0}</b><span>Prescriptions to review</span></span>
+        </button>
+      </section>
+      <div className="quick-actions" aria-label="Quick actions">
+        <button className="btn-soft" type="button" onClick={() => go('medicines')}><PackagePlus size={15} /> Add medicine</button>
+        <button className="btn-soft" type="button" onClick={() => go('orders')}><ShoppingBag size={15} /> Open orders</button>
+        {!activeStoreId ? <button className="btn-soft" type="button" onClick={() => go('pharmacies')}><Store size={15} /> Manage stores</button> : null}
+        <button className="btn-soft" type="button" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}><Search size={15} /> Search (Ctrl+K)</button>
+        <span className="live-dot"><i /> Live · updates every few seconds</span>
+      </div>
 
       {/* LIVE BUSINESS ACTIVITY */}
       <section className="overview-activity-strip" aria-label="Live business activity">

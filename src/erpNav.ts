@@ -25,6 +25,7 @@ export const ERP_SIDEBAR_GROUPS: SidebarGroup[] = [
     label: 'Business Management',
     items: [
       { id: 'dashboard', label: 'Dashboard', page: 'overview', status: 'implemented', description: 'Live sales, orders, Rx vs retail split, low-stock & expiry KPIs.' },
+      { id: 'operations', label: 'Operations', page: 'operations', status: 'implemented', description: 'Live operations board for orders, stock, and rider assignment.' },
       { id: 'branches', label: 'Pharmacies & Branches', page: 'pharmacies', status: 'implemented', description: 'Pharmacy branches, warehouse hubs, operating hours, delivery zones & fees.', ownerOnly: true },
       { id: 'patients', label: 'Customers', page: 'customers', status: 'implemented', description: 'Customer directory, profiles, order history, allergies & account status.' },
       { id: 'doctor-crm', label: 'Doctor CRM', page: 'doctor-crm', status: 'implemented', description: 'Prescribing doctor directory, clinics & informational referral tracking.' },
@@ -82,6 +83,8 @@ export const ERP_SIDEBAR_GROUPS: SidebarGroup[] = [
     items: [
       { id: 'accounting-hub', label: 'Accounting Hub', page: 'accounting-hub', status: 'implemented', description: 'Central financial overview, GL balances, automated purchase/COGS postings & ledger.', ownerOnly: true },
       { id: 'payments-payouts', label: 'Payments & Payouts', page: 'payments', status: 'implemented', description: 'Order payments, delivery/service charges & rider payouts.' },
+      { id: 'rider-payouts', label: 'Rider Payouts', page: 'payouts', status: 'implemented', description: 'Record and review rider payout settlements.' },
+      { id: 'loyalty', label: 'Promotions & Loyalty', page: 'loyalty', status: 'implemented', description: 'Promo codes, loyalty points, and customer rewards.' },
       { id: 'khata-credit', label: 'Khata / Credit', page: 'khata', status: 'implemented', description: 'Customer credit accounts, POS credit sales, limits, recoveries & ledgers.' },
       { id: 'cash', label: 'Cash Management', page: 'cash', status: 'implemented', description: 'Cash register inflows/outflows, adjustments & POS shift cash reconciliation.' },
       { id: 'bank', label: 'Bank Management', page: 'bank', status: 'implemented', description: 'Multiple bank accounts, deposits, withdrawals, transfers & reconciliation.' },
@@ -98,6 +101,7 @@ export const ERP_SIDEBAR_GROUPS: SidebarGroup[] = [
     label: 'Reports & Analytics',
     items: [
       { id: 'report-center', label: 'Report Center', page: 'reports', status: 'implemented', description: 'Downloadable operational & financial CSV reports.' },
+      { id: 'advanced-analytics', label: 'Advanced Analytics', page: 'analytics', status: 'implemented', description: 'Top products, hourly sales, and branch analytics.' },
       { id: 'sales-by-period', label: 'Sales by Period', page: 'reports', status: 'implemented', description: '3-month, 6-month & yearly sales breakdowns.' },
       { id: 'consolidated', label: 'Consolidated Reports', page: 'reports', status: 'implemented', description: 'All-branch consolidated summary across Hera pharmacies.', ownerOnly: true },
       { id: 'expiry-reports', label: 'Expiry Reports', page: 'expiry-reports', status: 'implemented', description: 'Expired & near-expiry stock report with 30/60/90-day filters and CSV export.' },

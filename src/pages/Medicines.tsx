@@ -257,6 +257,8 @@ export function MedicinesPage() {
   const presetStore = hashQuery('store')
   const allMedicines = snapshot?.medicines ?? []
   const pharmacies = snapshot?.pharmacies ?? []
+  // Archived stores cannot take new medicines
+  const selectablePharmacies = pharmacies.filter((item) => item.status !== 'archived')
   const threshold = snapshot?.settings.lowStockThreshold ?? 0
 
   const [storeFilter, setStoreFilter] = useState(activeStoreId || presetStore || 'all')
@@ -454,7 +456,7 @@ export function MedicinesPage() {
     setPendingImage(null)
     setForm({
       ...emptyForm(),
-      storeId: activeStoreId || (storeFilter !== 'all' ? storeFilter : pharmacies[0]?.id ?? ''),
+      storeId: activeStoreId || (storeFilter !== 'all' ? storeFilter : selectablePharmacies[0]?.id ?? ''),
     })
     setOpen(true)
   }
@@ -470,7 +472,7 @@ export function MedicinesPage() {
     setOriginalExpiry(iso)
     setPendingImage(null)
     setForm({
-      storeId: target.storeId ?? pharmacies[0]?.id ?? '',
+      storeId: target.storeId ?? selectablePharmacies[0]?.id ?? '',
       name: target.name,
       brand: target.brand,
       companyId: target.companyId || '',
@@ -553,7 +555,7 @@ export function MedicinesPage() {
     }
     if (pendingImage && !validImage(pendingImage)) return
 
-    const storeId = form.storeId || pharmacies[0]?.id || ''
+    const storeId = form.storeId || selectablePharmacies[0]?.id || ''
     const batch = form.batch.trim()
     const duplicate = allMedicines.some(
       (item) =>
@@ -676,7 +678,9 @@ export function MedicinesPage() {
             <select className="select" value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)} aria-label="Store">
               <option value="all">All stores</option>
               {pharmacies.map((pharmacy) => (
-                <option key={pharmacy.id} value={pharmacy.id}>{pharmacy.name}</option>
+                <option key={pharmacy.id} value={pharmacy.id}>
+                  {pharmacy.name}{pharmacy.status === 'archived' ? ' (archived)' : ''}
+                </option>
               ))}
             </select>
           )}
@@ -1098,7 +1102,7 @@ export function MedicinesPage() {
             disabled={Boolean(activeStoreId)}
             onChange={(event) => setForm({ ...form, storeId: event.target.value })}
           >
-            {pharmacies.map((pharmacy) => (
+            {selectablePharmacies.map((pharmacy) => (
               <option key={pharmacy.id} value={pharmacy.id}>{pharmacy.name}</option>
             ))}
           </select>

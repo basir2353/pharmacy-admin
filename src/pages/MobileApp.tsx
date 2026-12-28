@@ -152,7 +152,7 @@ export function MobileAppPage() {
           <p className="sub">Manage what customers see in the Hera app: home, checkout helpers, promos, AI copy, and reminders.</p>
         </div>
         <button className="btn-dark" type="button" disabled={saving} onClick={() => void saveConfig()}>
-          {saving ? 'Saving…' : 'Save app content'}
+          {saving ? 'SavingÃ¢â‚¬Â¦' : 'Save app content'}
         </button>
       </div>
 

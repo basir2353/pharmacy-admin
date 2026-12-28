@@ -2,13 +2,16 @@ import type { PageId } from './types'
 
 export const TOP_NAV: { id: PageId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'operations', label: 'Operations' },
   { id: 'orders', label: 'Orders' },
   { id: 'payments', label: 'Payments' },
   { id: 'medicines', label: 'Medicines' },
   { id: 'scanner', label: 'Scanner' },
   { id: 'purchasing', label: 'Purchasing' },
+  { id: 'prescriptions', label: 'Photo Requests' },
   { id: 'pharmacies', label: 'Stores' },
   { id: 'riders', label: 'Rider' },
+  { id: 'customers', label: 'Customers' },
   { id: 'reports', label: 'Reports' },
 ]
 
@@ -17,6 +20,7 @@ export const STORE_TOP_NAV: { id: PageId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },
   { id: 'medicines', label: 'Products' },
+  { id: 'prescriptions', label: 'Photo Requests' },
   { id: 'pharmacies', label: 'Delivery' },
   { id: 'riders', label: 'Rider' },
   { id: 'settings', label: 'Store' },
@@ -24,6 +28,9 @@ export const STORE_TOP_NAV: { id: PageId; label: string }[] = [
 
 export const PAGE_IDS: PageId[] = [
   'overview',
+  'operations',
+  'payouts',
+  'loyalty',
   'orders',
   'payments',
   'medicines',
@@ -34,11 +41,13 @@ export const PAGE_IDS: PageId[] = [
   'customers',
   'pharmacies',
   'riders',
+  'rider-duty',
   'team',
   'parallel',
   'reminders',
   'mobile',
   'reports',
+  'analytics',
   'audit',
   'messages',
   'settings',

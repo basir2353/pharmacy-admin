@@ -20,10 +20,8 @@ export interface PharmacyAdminApi {
     name: string
     address: string
     city?: string
-    area?: string
     country?: string
-    mapLat?: number
-    mapLng?: number
+    deliveryCities?: string[]
     openUntil: string
     phone?: string
     pharmacist?: string
@@ -97,8 +95,8 @@ export class HttpPharmacyApi implements PharmacyAdminApi {
     name: string
     address: string
     city?: string
-    area?: string
     country?: string
+    deliveryCities?: string[]
     openUntil: string
     phone?: string
     pharmacist?: string

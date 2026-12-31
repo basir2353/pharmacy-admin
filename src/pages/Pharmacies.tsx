@@ -144,8 +144,8 @@ const emptyCreate = () => ({
   name: '',
   address: '',
   city: '',
-  area: '',
   country: 'Pakistan',
+  deliveryCities: '',
   openUntil: '9:00 PM',
   phone: '',
   pharmacist: '',
@@ -159,8 +159,8 @@ type EditStoreForm = {
   name: string
   address: string
   city: string
-  area: string
   country: string
+  deliveryCities: string
   openUntil: string
   phone: string
   pharmacist: string
@@ -178,8 +178,8 @@ function emptyEditForm(): EditStoreForm {
     name: '',
     address: '',
     city: '',
-    area: '',
     country: 'Pakistan',
+    deliveryCities: '',
     openUntil: '9:00 PM',
     phone: '',
     pharmacist: '',
@@ -198,8 +198,8 @@ function editFormFromStore(store: PharmacyLocation): EditStoreForm {
     name: store.name ?? '',
     address: store.address ?? '',
     city: store.city ?? '',
-    area: store.area ?? '',
     country: store.country?.trim() || 'Pakistan',
+    deliveryCities: (store.deliveryCities ?? []).join(', '),
     openUntil: store.openUntil ?? '9:00 PM',
     phone: store.phone ?? '',
     pharmacist: store.pharmacist ?? '',
@@ -293,12 +293,12 @@ function PharmaciesList({
 
   const [areaForm, setAreaForm] = useState({
     city: '',
-    area: '',
     country: 'Pakistan',
+    maxDeliveryDistanceKm: '30',
+    deliveryCities: '',
     mapLat: '',
     mapLng: '',
   })
-  const [areaSaving, setAreaSaving] = useState(false)
   const [optionForms, setOptionForms] = useState<
     {
       id: string
@@ -346,8 +346,9 @@ function PharmaciesList({
     if (!activeStore) return
     setAreaForm({
       city: activeStore.city ?? '',
-      area: activeStore.area ?? '',
       country: activeStore.country?.trim() || 'Pakistan',
+      maxDeliveryDistanceKm: String(activeStore.maxDeliveryDistanceKm ?? 30),
+      deliveryCities: (activeStore.deliveryCities ?? []).join(', '),
       mapLat: activeStore.mapLat != null ? String(activeStore.mapLat) : '',
       mapLng: activeStore.mapLng != null ? String(activeStore.mapLng) : '',
     })
@@ -365,8 +366,9 @@ function PharmaciesList({
   }, [
     activeStore?.id,
     activeStore?.city,
-    activeStore?.area,
     activeStore?.country,
+    activeStore?.maxDeliveryDistanceKm,
+    activeStore?.deliveryCities,
     activeStore?.mapLat,
     activeStore?.mapLng,
     activeStore?.deliveryOptions,
@@ -489,7 +491,7 @@ function PharmaciesList({
 
       if (!q) return true
 
-      return `${item.name} ${item.code ?? ''} ${item.address} ${item.city ?? ''} ${item.area ?? ''}`
+      return `${item.name} ${item.code ?? ''} ${item.address}`
         .toLowerCase()
         .includes(q)
     })
@@ -549,6 +551,11 @@ function PharmaciesList({
       }
     }
 
+    const deliveryCities = editForm.deliveryCities
+      .split(/[,;/|]+/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+
     const weeklyHours: Record<string, { open: string; close: string } | null> = {}
     for (const day of scheduleDays) {
       const row = editForm.weeklyHours[day.key]
@@ -569,59 +576,26 @@ function PharmaciesList({
       editForm.openUntil.trim() ||
       (closes.length ? formatCloseAsOpenUntil(closes[closes.length - 1]) : '9:00 PM')
 
-    const payload = {
-      name: editForm.name.trim(),
-      address: editForm.address.trim(),
-      city: editForm.city.trim(),
-      area: editForm.area.trim(),
-      country,
-      phone: editForm.phone.trim(),
-      pharmacist: editForm.pharmacist.trim(),
-      pharmacistUserId: editForm.pharmacistUserId.trim() || null,
-      openUntil,
-      mapLat,
-      mapLng,
-      status: editForm.status,
-      isOpen: editForm.isOpen,
-      acceptingOrders: editForm.acceptingOrders,
-      weeklyHours,
-    }
-
     setEditSaving(true)
     try {
-      const ok = await updatePharmacy(editStoreId, payload)
+      const ok = await updatePharmacy(editStoreId, {
+        name: editForm.name.trim(),
+        address: editForm.address.trim(),
+        city: editForm.city.trim(),
+        country,
+        phone: editForm.phone.trim(),
+        pharmacist: editForm.pharmacist.trim(),
+        pharmacistUserId: editForm.pharmacistUserId.trim() || null,
+        openUntil,
+        deliveryCities,
+        mapLat,
+        mapLng,
+        status: editForm.status,
+        isOpen: editForm.isOpen,
+        acceptingOrders: editForm.acceptingOrders,
+        weeklyHours,
+      })
       if (!ok) return
-
-      let next
-      try {
-        next = await reload()
-      } catch {
-        notify(
-          'Store was saved, but a fresh read-back failed. Refresh the page and check the saved values before retrying.',
-        )
-        return
-      }
-      if (!next) {
-        notify(
-          'Store was saved, but a fresh read-back failed. Refresh the page and check the saved values before retrying.',
-        )
-        return
-      }
-      const saved = next.pharmacies.find((item) => item.id === editStoreId)
-      const confirmed =
-        Boolean(saved) &&
-        saved!.address === payload.address &&
-        (payload.city === '' || (saved!.city ?? '') === payload.city) &&
-        (saved!.area ?? '') === payload.area &&
-        (saved!.mapLat ?? null) === payload.mapLat &&
-        (saved!.mapLng ?? null) === payload.mapLng
-      if (!confirmed) {
-        notify(
-          'Store save could not be confirmed from a fresh server read. Check the values and try again.',
-        )
-        return
-      }
-
       if (mapLat == null || mapLng == null) {
         notify(
           'Saved in Admin. Customer app will hide this store until a verified Pakistan map pin (lat + lng) is set.',
@@ -629,137 +603,9 @@ function PharmaciesList({
       }
       setEditOpen(false)
       setEditStoreId(null)
+      await reload()
     } finally {
       setEditSaving(false)
-    }
-  }
-
-  async function saveLocationCoverage() {
-    if (!activeStore || areaSaving) return
-
-    const city = areaForm.city.trim()
-    const area = areaForm.area.trim()
-    const country = areaForm.country.trim()
-    const latRaw = areaForm.mapLat.trim()
-    const lngRaw = areaForm.mapLng.trim()
-
-    if ((latRaw && !lngRaw) || (!latRaw && lngRaw)) {
-      notify('Enter both map latitude and longitude, or clear both')
-      return
-    }
-    const lat = latRaw ? Number(latRaw) : null
-    const lng = lngRaw ? Number(lngRaw) : null
-
-    if (!city) {
-      notify('Enter the store city in Pakistan')
-      return
-    }
-    if (!country) {
-      notify('Enter country (Pakistan)')
-      return
-    }
-    if (country.toLowerCase() !== 'pakistan' && country.toLowerCase() !== 'pk') {
-      notify('Country must be Pakistan')
-      return
-    }
-    if (
-      (lat != null || lng != null) &&
-      (!Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        lat! < 23.6 ||
-        lat! > 37.2 ||
-        lng! < 60.85 ||
-        lng! > 77.15)
-    ) {
-      notify(
-        'Map pin must be inside Pakistan (lat 23.6–37.2, lng 60.85–77.15)',
-      )
-      return
-    }
-
-    const deliveryOptions: {
-      id: string
-      type: string
-      label: string
-      available: boolean
-      fee: number
-      etaMinutes: number
-      deliveryArea: string
-    }[] = []
-    for (const option of optionForms) {
-      const fee = Number(option.fee)
-      const etaMinutes = Number(option.etaMinutes)
-      if (!Number.isFinite(fee) || fee < 0) {
-        notify(`Invalid fee for ${option.type}`)
-        return
-      }
-      if (!Number.isFinite(etaMinutes) || etaMinutes < 1) {
-        notify(`Invalid ETA for ${option.type}`)
-        return
-      }
-      deliveryOptions.push({
-        id: option.id,
-        type: option.type,
-        label: option.label.trim() || option.type,
-        available: option.available,
-        fee,
-        etaMinutes: Math.round(etaMinutes),
-        deliveryArea: option.deliveryArea.trim(),
-      })
-    }
-    setAreaSaving(true)
-    try {
-      const ok = await updatePharmacy(activeStore.id, {
-        city,
-        area,
-        country,
-        mapLat: lat,
-        mapLng: lng,
-        deliveryOptions,
-      })
-      if (!ok) return
-
-      let next
-      try {
-        next = await reload()
-      } catch {
-        notify(
-          'Location was saved, but a fresh read-back failed. Refresh the page and check the saved values before retrying.',
-        )
-        return
-      }
-      if (!next) {
-        notify(
-          'Location was saved, but a fresh read-back failed. Refresh the page and check the saved values before retrying.',
-        )
-        return
-      }
-      const saved = next.pharmacies.find((item) => item.id === activeStore.id)
-      const confirmed =
-        Boolean(saved) &&
-        (saved!.city ?? '') === city &&
-        (saved!.area ?? '') === area &&
-        (saved!.country ?? '').trim() === country &&
-        (saved!.mapLat ?? null) === lat &&
-        (saved!.mapLng ?? null) === lng
-      if (!confirmed) {
-        notify(
-          'Location save could not be confirmed from a fresh server read. Check the values and try again.',
-        )
-        return
-      }
-
-      notify(
-        lat == null || lng == null
-          ? 'Saved in Admin. Customer app will hide this store until a verified Pakistan map pin is set.'
-          : 'Pakistan location & delivery coverage saved',
-      )
-    } catch (error) {
-      notify(
-        error instanceof Error ? error.message : 'Could not save delivery area',
-      )
-    } finally {
-      setAreaSaving(false)
     }
   }
 
@@ -820,27 +666,16 @@ function PharmaciesList({
           />
         </label>
         <label className="field">
-          Area
+          Country
           <input
-            value={editForm.area}
+            value={editForm.country}
             onChange={(event) =>
-              setEditForm({ ...editForm, area: event.target.value })
+              setEditForm({ ...editForm, country: event.target.value })
             }
-            placeholder="e.g. Clifton Block 5"
+            placeholder="Pakistan"
           />
         </label>
       </div>
-
-      <label className="field">
-        Country
-        <input
-          value={editForm.country}
-          onChange={(event) =>
-            setEditForm({ ...editForm, country: event.target.value })
-          }
-          placeholder="Pakistan"
-        />
-      </label>
 
       <div className="split-2">
         <label className="field">
@@ -956,6 +791,17 @@ function PharmaciesList({
           Search address on Google Maps (Pakistan)
         </a>
       )}
+
+      <label className="field">
+        Delivery cities (comma-separated)
+        <input
+          value={editForm.deliveryCities}
+          onChange={(event) =>
+            setEditForm({ ...editForm, deliveryCities: event.target.value })
+          }
+          placeholder="Only cities this branch actually delivers to"
+        />
+      </label>
 
       <label className="field">
         Open until
@@ -1506,13 +1352,19 @@ function PharmaciesList({
             </div>
 
             <div className="profile-stat">
-              <span>Area</span>
-              <b>{activeStore.area || '—'}</b>
+              <span>Orders today</span>
+              <b>{activeStore.ordersToday}</b>
             </div>
 
             <div className="profile-stat">
-              <span>Orders today</span>
-              <b>{activeStore.ordersToday}</b>
+              <span>Delivery coverage</span>
+              <b>
+                {activeStore.city || 'City not set'} ·{' '}
+                {(activeStore.deliveryCities ?? []).length
+                  ? (activeStore.deliveryCities ?? []).join(', ')
+                  : 'no multi-city list'}{' '}
+                · local max {activeStore.maxDeliveryDistanceKm ?? 30} km
+              </b>
             </div>
 
             <div className="split-2 mt">
@@ -1528,27 +1380,16 @@ function PharmaciesList({
               </label>
 
               <label className="field">
-                Area
+                Country
                 <input
-                  value={areaForm.area}
+                  value={areaForm.country}
                   onChange={(event) =>
-                    setAreaForm({ ...areaForm, area: event.target.value })
+                    setAreaForm({ ...areaForm, country: event.target.value })
                   }
-                  placeholder="e.g. Clifton Block 5"
+                  placeholder="Pakistan"
                 />
               </label>
             </div>
-
-            <label className="field">
-              Country
-              <input
-                value={areaForm.country}
-                onChange={(event) =>
-                  setAreaForm({ ...areaForm, country: event.target.value })
-                }
-                placeholder="Pakistan"
-              />
-            </label>
 
             <div className="split-2">
               <label className="field">
@@ -1575,18 +1416,42 @@ function PharmaciesList({
               </label>
             </div>
 
-            <p className="sub">
-              Delivery coverage is platform-wide: one radius configured in Mobile App
-              Configuration, based only on GPS distance from this store pin to the customer
-              address within Pakistan. Per-store city lists and distance limits are not used.
-            </p>
+            <label className="field">
+              Delivery cities / areas (comma-separated). Only listed places are
+              deliverable for multi-city coverage. Example: Karachi, Lahore,
+              Islamabad. Use &quot;nationwide pakistan&quot; only when the business
+              confirms full coverage.
+              <input
+                value={areaForm.deliveryCities}
+                onChange={(event) =>
+                  setAreaForm({ ...areaForm, deliveryCities: event.target.value })
+                }
+                placeholder="Karachi, Lahore"
+              />
+            </label>
+
+            <label className="field">
+              Local max delivery distance (km) — used when the customer is not
+              matched by the city list above
+              <input
+                inputMode="decimal"
+                value={areaForm.maxDeliveryDistanceKm}
+                onChange={(event) =>
+                  setAreaForm({
+                    ...areaForm,
+                    maxDeliveryDistanceKm: event.target.value,
+                  })
+                }
+                placeholder="30"
+              />
+            </label>
 
             {optionForms.length ? (
               <div className="mt" style={{ display: 'grid', gap: 12 }}>
                 <p className="muted">
                   Delivery options — set fee, ETA, availability, and zone text
                   (comma-separated cities/areas). Leave zone empty to rely on
-                  the platform-wide delivery radius and GPS distance. Do not mark
+                  store delivery cities / local radius above. Do not mark
                   nationwide unless the business confirms it.
                 </p>
                 {optionForms.map((option, index) => (
@@ -1673,12 +1538,105 @@ function PharmaciesList({
               <button
                 className="btn-dark"
                 type="button"
-                disabled={areaSaving}
-                onClick={() => void saveLocationCoverage()}
+                onClick={() => {
+                  const maxKm = Number(areaForm.maxDeliveryDistanceKm)
+                  const lat = areaForm.mapLat.trim()
+                    ? Number(areaForm.mapLat)
+                    : null
+                  const lng = areaForm.mapLng.trim()
+                    ? Number(areaForm.mapLng)
+                    : null
+                  if (!areaForm.city.trim()) {
+                    notify('Enter the store city in Pakistan')
+                    return
+                  }
+                  if (!areaForm.country.trim()) {
+                    notify('Enter country (Pakistan)')
+                    return
+                  }
+                  if (
+                    areaForm.country.trim().toLowerCase() !== 'pakistan' &&
+                    areaForm.country.trim().toLowerCase() !== 'pk'
+                  ) {
+                    notify('Country must be Pakistan')
+                    return
+                  }
+                  if (!Number.isFinite(maxKm) || maxKm <= 0) {
+                    notify('Max delivery distance must be greater than 0')
+                    return
+                  }
+                  if (
+                    (lat != null || lng != null) &&
+                    (!Number.isFinite(lat) ||
+                      !Number.isFinite(lng) ||
+                      lat! < 23.6 ||
+                      lat! > 37.2 ||
+                      lng! < 60.85 ||
+                      lng! > 77.15)
+                  ) {
+                    notify(
+                      'Map pin must be inside Pakistan (lat 23.6–37.2, lng 60.85–77.15)',
+                    )
+                    return
+                  }
+                  const deliveryOptions: {
+                    id: string
+                    label: string
+                    available: boolean
+                    fee: number
+                    etaMinutes: number
+                    deliveryArea: string
+                  }[] = []
+                  for (const option of optionForms) {
+                    const fee = Number(option.fee)
+                    const etaMinutes = Number(option.etaMinutes)
+                    if (!Number.isFinite(fee) || fee < 0) {
+                      notify(`Invalid fee for ${option.type}`)
+                      return
+                    }
+                    if (!Number.isFinite(etaMinutes) || etaMinutes < 1) {
+                      notify(`Invalid ETA for ${option.type}`)
+                      return
+                    }
+                    deliveryOptions.push({
+                      id: option.id,
+                      label: option.label.trim() || option.type,
+                      available: option.available,
+                      fee,
+                      etaMinutes: Math.round(etaMinutes),
+                      deliveryArea: option.deliveryArea.trim(),
+                    })
+                  }
+                  const deliveryCities = areaForm.deliveryCities
+                    .split(/[,;/|]+/)
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                  void updatePharmacy(activeStore.id, {
+                    city: areaForm.city.trim(),
+                    country: areaForm.country.trim(),
+                    maxDeliveryDistanceKm: maxKm,
+                    deliveryCities,
+                    mapLat: lat,
+                    mapLng: lng,
+                    deliveryOptions,
+                  } as never)
+                    .then(() =>
+                      notify(
+                        lat == null || lng == null
+                          ? 'Saved in Admin. Customer app will hide this store until a verified Pakistan map pin is set.'
+                          : 'Pakistan location & delivery coverage saved',
+                      ),
+                    )
+                    .catch((error: unknown) =>
+                      notify(
+                        error instanceof Error
+                          ? error.message
+                          : 'Could not save delivery area',
+                      ),
+                    )
+                }}
               >
-                {areaSaving
-                  ? 'Saving…'
-                  : 'Save location & delivery coverage'}
+                Save location &amp; delivery coverage
               </button>
             </div>
 
@@ -2879,31 +2837,31 @@ function PharmaciesList({
             />
           </label>
           <label className="field">
-            Area
+            Country
             <input
-              value={createForm.area}
+              value={createForm.country}
               onChange={(event) =>
                 setCreateForm({
                   ...createForm,
-                  area: event.target.value,
+                  country: event.target.value,
                 })
               }
-              placeholder="e.g. Clifton Block 5"
+              placeholder="Pakistan"
             />
           </label>
         </div>
 
         <label className="field">
-          Country
+          Delivery cities (comma-separated, optional)
           <input
-            value={createForm.country}
+            value={createForm.deliveryCities}
             onChange={(event) =>
               setCreateForm({
                 ...createForm,
-                country: event.target.value,
+                deliveryCities: event.target.value,
               })
             }
-            placeholder="Pakistan"
+            placeholder="Karachi, Lahore"
           />
         </label>
 
@@ -3085,6 +3043,11 @@ function PharmaciesList({
                 return
               }
 
+              const deliveryCities = createForm.deliveryCities
+                .split(/[,;/|]+/)
+                .map((part) => part.trim())
+                .filter(Boolean)
+
               const latRaw = createForm.mapLat.trim()
               const lngRaw = createForm.mapLng.trim()
               if ((latRaw && !lngRaw) || (!latRaw && lngRaw)) {
@@ -3116,8 +3079,8 @@ function PharmaciesList({
                 name: createForm.name.trim(),
                 address: createForm.address.trim(),
                 city: createForm.city.trim() || undefined,
-                area: createForm.area.trim() || undefined,
                 country,
+                deliveryCities: deliveryCities.length ? deliveryCities : undefined,
                 openUntil:
                   createForm.openUntil.trim() || '9:00 PM',
                 phone: createForm.phone.trim(),

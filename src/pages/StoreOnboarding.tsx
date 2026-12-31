@@ -28,10 +28,10 @@ interface ComplianceData {
   storeId: string
   name: string
   city: string
-  area: string
   country: string
   mapLat: number | null
   mapLng: number | null
+  deliveryCities: string[]
   acceptingOrders: boolean
   ownerName: string
   ownerCnic: string
@@ -69,10 +69,10 @@ const emptyDetails = () => ({
   name: '',
   address: '',
   city: '',
-  area: '',
   country: 'Pakistan',
   mapLat: '',
   mapLng: '',
+  deliveryCities: '',
   acceptingOrders: true,
   openUntil: '9:00 PM',
   phone: '',
@@ -208,10 +208,10 @@ export function StoreOnboardingPage({ storeId, onClose }: { storeId?: string; on
       setDetails((current) => ({
         ...current,
         city: data.city,
-        area: data.area ?? '',
         country: data.country || 'Pakistan',
         mapLat: data.mapLat == null ? '' : String(data.mapLat),
         mapLng: data.mapLng == null ? '' : String(data.mapLng),
+        deliveryCities: data.deliveryCities.join(', '),
         acceptingOrders: data.acceptingOrders,
         ownerName: data.ownerName,
         ownerCnic: data.ownerCnic,
@@ -326,9 +326,6 @@ export function StoreOnboardingPage({ storeId, onClose }: { storeId?: string; on
           code: normalizeCode(details.code),
           name: details.name.trim(),
           address: details.address.trim(),
-          city: details.city.trim() || undefined,
-          area: details.area.trim() || undefined,
-          country: details.country.trim() || 'Pakistan',
           openUntil: details.openUntil.trim() || '9:00 PM',
           phone: details.phone.trim(),
           pharmacist: details.pharmacist.trim(),
@@ -345,10 +342,10 @@ export function StoreOnboardingPage({ storeId, onClose }: { storeId?: string; on
         method: 'PUT',
         body: JSON.stringify({
           city: details.city.trim(),
-          area: details.area.trim(),
           country: details.country.trim() || 'Pakistan',
           mapLat: details.mapLat.trim() ? Number(details.mapLat) : null,
           mapLng: details.mapLng.trim() ? Number(details.mapLng) : null,
+          deliveryCities: details.deliveryCities.split(',').map((city) => city.trim()).filter(Boolean),
           acceptingOrders: details.acceptingOrders,
           ownerName: details.ownerName.trim(),
           ownerCnic: details.ownerCnic.trim(),
@@ -496,10 +493,6 @@ export function StoreOnboardingPage({ storeId, onClose }: { storeId?: string; on
             <input value={details.city} onChange={(e) => set('city', e.target.value)} placeholder="e.g. Karachi" />
           </label>
           <label className="field">
-            Area
-            <input value={details.area} onChange={(e) => set('area', e.target.value)} placeholder="e.g. Clifton Block 5" />
-          </label>
-          <label className="field">
             Country
             <input value={details.country} onChange={(e) => set('country', e.target.value)} placeholder="Pakistan" />
           </label>
@@ -531,6 +524,10 @@ export function StoreOnboardingPage({ storeId, onClose }: { storeId?: string; on
             </a>
           </div>
         ) : null}
+        <label className="field">
+          Delivery cities (comma separated; leave empty for no restriction)
+          <input value={details.deliveryCities} onChange={(e) => set('deliveryCities', e.target.value)} placeholder="Karachi, Hyderabad" />
+        </label>
         <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center', gridTemplateColumns: 'none' }}>
           <input type="checkbox" checked={details.acceptingOrders} onChange={(e) => set('acceptingOrders', e.target.checked)} style={{ width: 'auto' }} />
           Accepting orders (turn off to pause new orders for this store)

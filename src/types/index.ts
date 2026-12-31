@@ -113,7 +113,6 @@ export type CurrencyConfig = {
 export type MobileConfig = {
   heroLight: string
   heroBold: string
-  deliveryRadiusKm: number
   currency?: AppCurrency
   currencyCode?: CurrencyCode
   currencyConfig?: CurrencyConfig
@@ -481,8 +480,10 @@ export interface PharmacyLocation {
   name: string
   address: string
   city?: string
-  area?: string
   country?: string
+  /** Admin-configured Pakistan cities/areas this store delivers to. */
+  deliveryCities?: string[]
+  maxDeliveryDistanceKm?: number | null
   openUntil: string
   pharmacistUserId?: string | null
   mapLat?: number | null

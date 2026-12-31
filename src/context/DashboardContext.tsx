@@ -83,8 +83,8 @@ interface DashboardContextValue {
     name: string
     address: string
     city?: string
-    area?: string
     country?: string
+    deliveryCities?: string[]
     openUntil: string
     phone?: string
     pharmacist?: string

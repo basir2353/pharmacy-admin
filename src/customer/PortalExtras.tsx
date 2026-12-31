@@ -280,7 +280,6 @@ export interface PortalStore {
   weeklyHours?: Record<string, unknown>
   mapLat?: number | null
   mapLng?: number | null
-  deliveryCities?: string[]
 }
 
 export function storeAvailability(store: PortalStore) {
@@ -367,9 +366,6 @@ export function StoreDetails({ store, loadProducts, onClose }: { store: PortalSt
       <p style={{ margin: '4px 0' }}>Address: {[store.address, store.city].filter(Boolean).join(', ') || '—'}</p>
       <p style={{ margin: '4px 0' }}>Phone: {store.phone || '—'}</p>
       <p style={{ margin: '4px 0' }}>Pharmacist: {store.pharmacist || '—'}</p>
-      {store.deliveryCities && store.deliveryCities.length > 0 && (
-        <p style={{ margin: '4px 0' }}>Delivers to: {store.deliveryCities.join(', ')}</p>
-      )}
       {store.mapLat != null && store.mapLng != null && (
         <p style={{ margin: '4px 0' }}>
           <a href={`https://www.google.com/maps?q=${store.mapLat},${store.mapLng}`} target="_blank" rel="noopener noreferrer">View on Google Maps</a>

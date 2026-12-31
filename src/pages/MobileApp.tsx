@@ -8,9 +8,12 @@ import { apiFetch } from '../services/http'
 
 const emptyPromo = { code: 'SAVE5', label: 'Save on next order', discount: 5 }
 
+const MAX_DELIVERY_RADIUS_KM = 1825
+
 const FALLBACK_CONFIG: MobileConfig = {
   heroLight: 'Find Your',
   heroBold: 'Medicines Fast',
+  deliveryRadiusKm: MAX_DELIVERY_RADIUS_KM,
   currency: 'Rs',
   currencyCode: 'PKR',
   quickActions: [
@@ -60,6 +63,11 @@ export function MobileAppPage() {
   }, [snapshot])
 
   async function saveConfig() {
+    const radius = Number(config.deliveryRadiusKm)
+    if (!Number.isFinite(radius) || radius <= 0 || radius > MAX_DELIVERY_RADIUS_KM) {
+      notify(`Delivery radius must be greater than 0 and at most ${MAX_DELIVERY_RADIUS_KM} km`)
+      return
+    }
     setSaving(true)
     try {
       // Currency is controlled only from Settings — never send it with mobile content saves.
@@ -200,7 +208,24 @@ export function MobileAppPage() {
         </article>
 
         <article className="card">
-          <h2>Delivery options</h2>
+          <h2>Delivery coverage</h2>
+          <label className="field">
+            Pakistan-wide delivery radius (km, max {MAX_DELIVERY_RADIUS_KM})
+            <input
+              inputMode="decimal"
+              value={config.deliveryRadiusKm}
+              onChange={(e) =>
+                setConfig({ ...config, deliveryRadiusKm: Number(e.target.value) })
+              }
+              placeholder={String(MAX_DELIVERY_RADIUS_KM)}
+            />
+          </label>
+          <p className="sub">
+            One platform-wide limit for every pharmacy, based only on actual GPS distance from
+            the store to the customer. Delivery is available within Pakistan only. Default and
+            maximum: {MAX_DELIVERY_RADIUS_KM} km.
+          </p>
+          <h2 className="mt">Delivery options</h2>
           {config.deliveryOptions.map((option, index) => (
             <div key={option.id} className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <strong>{option.id}</strong>

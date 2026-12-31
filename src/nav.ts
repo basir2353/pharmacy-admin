@@ -21,7 +21,6 @@ export const STORE_TOP_NAV: { id: PageId; label: string }[] = [
   { id: 'orders', label: 'Orders' },
   { id: 'medicines', label: 'Products' },
   { id: 'prescriptions', label: 'Photo Requests' },
-  { id: 'pharmacies', label: 'Delivery' },
   { id: 'riders', label: 'Rider' },
   { id: 'settings', label: 'Store' },
 ]
